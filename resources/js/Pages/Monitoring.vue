@@ -1,0 +1,9 @@
+<script setup>
+import AppLayout from '../Components/AppLayout.vue'
+
+defineProps({ runs: Object, budget: Object })
+const dateTime = value => new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value))
+const statusClass = status => status === 'completed' ? 'status-success' : status === 'failed' ? 'status-danger' : 'status-warning'
+</script>
+
+<template><AppLayout><section><p class="eyebrow">Auditoria</p><h1 class="page-title mt-2">Monitoramento</h1><p class="page-subtitle">Acompanhe as execuções e o consumo protegido da Ignav.</p></section><section class="mt-8 grid gap-4 md:grid-cols-3"><article class="metric-card"><p class="eyebrow">Limite do dia</p><p class="mt-3 text-3xl font-bold">{{ budget ? budget.configured_allowance : '—' }}</p></article><article class="metric-card"><p class="eyebrow">Reservadas</p><p class="mt-3 text-3xl font-bold">{{ budget ? budget.requests_reserved : '—' }}</p></article><article class="metric-card"><p class="eyebrow">Concluídas</p><p class="mt-3 text-3xl font-bold">{{ budget ? budget.requests_consumed : '—' }}</p></article></section><section class="panel mt-8 overflow-hidden"><div class="border-b border-slate-100 px-6 py-5"><h2 class="font-bold">Execuções recentes</h2></div><div v-if="!runs.data.length" class="px-6 py-12 text-center text-sm text-slate-500">Nenhuma execução registrada.</div><div v-else class="divide-y divide-slate-100"><article v-for="run in runs.data" :key="run.id" class="flex flex-col justify-between gap-3 px-6 py-4 sm:flex-row sm:items-center"><div><b>{{ dateTime(run.started_at) }}</b><p v-if="run.error_summary" class="mt-1 text-sm text-rose-600">{{ run.error_summary }}</p></div><div class="flex items-center gap-3"><span class="text-sm text-slate-500">{{ run.request_count }} observações</span><span :class="`status ${statusClass(run.status)}`">{{ run.status }}</span></div></article></div></section></AppLayout></template>

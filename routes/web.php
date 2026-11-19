@@ -9,10 +9,11 @@ use Illuminate\Support\Facades\Route;
 Route::redirect('/', '/dashboard');
 Route::middleware('auth')->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
-    Route::resource('searches', FlightSearchController::class)->parameters(['searches' => 'flightSearch']);
     Route::patch('/searches/{flightSearch}/toggle', [FlightSearchController::class, 'toggle'])->name('searches.toggle');
+    Route::resource('searches', FlightSearchController::class)->parameters(['searches' => 'flightSearch']);
     Route::get('/flights', [FlightDataController::class, 'flights'])->name('flights');
-    Route::get('/history', [FlightDataController::class, 'history'])->name('history');
+    Route::post('/flights/{result}/booking-links', [FlightDataController::class, 'bookingLinks'])->name('flights.booking-links');
+    Route::get('/flights/{result}', [FlightDataController::class, 'show'])->name('flights.show');
     Route::get('/settings', SettingsController::class)->name('settings');
     Route::get('/monitoring', [DashboardController::class, 'monitoring'])->name('monitoring');
 });

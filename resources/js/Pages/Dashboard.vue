@@ -1,0 +1,29 @@
+<script setup>
+import { Link } from '@inertiajs/vue3'
+import AppLayout from '../Components/AppLayout.vue'
+
+defineProps({ searches: Number, lastRun: Object, offers: Array, budget: Object })
+const dateTime = value => value ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : 'Ainda não executada'
+const money = value => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value)
+</script>
+
+<template>
+  <AppLayout>
+    <section class="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+      <div><p class="eyebrow">Visão geral</p><h1 class="page-title mt-2">Acompanhe suas próximas oportunidades.</h1><p class="page-subtitle">Acompanhe suas pesquisas e as últimas tarifas verificadas.</p></div>
+      <Link href="/searches/create" class="primary-button">+ Nova pesquisa</Link>
+    </section>
+
+    <section class="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <article class="metric-card"><p class="eyebrow">Pesquisas ativas</p><p class="mt-3 text-3xl font-bold">{{ searches }}</p><Link href="/searches" class="mt-3 inline-block text-sm font-semibold text-sky-700 no-underline hover:text-sky-600">Gerenciar pesquisas →</Link></article>
+      <article class="metric-card"><p class="eyebrow">Última coleta</p><p class="mt-3 text-lg font-bold">{{ dateTime(lastRun?.completed_at) }}</p><p class="mt-3 text-sm text-slate-500">{{ lastRun ? `${lastRun.request_count} observações salvas` : 'Aguardando a primeira execução' }}</p></article>
+      <article class="metric-card"><p class="eyebrow">Orçamento Ignav</p><p class="mt-3 text-3xl font-bold">{{ budget ? `${budget.requests_reserved}/${budget.configured_allowance}` : '—' }}</p><div v-if="budget" class="mt-4 h-2 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-sky-400" :style="{ width: `${Math.min(100, budget.requests_reserved / budget.configured_allowance * 100)}%` }" /></div><p class="mt-3 text-sm text-slate-500">Chamadas reservadas hoje</p></article>
+    </section>
+
+    <section class="panel mt-8 overflow-hidden">
+      <div class="flex items-center justify-between border-b border-slate-100 px-5 py-5"><div><p class="eyebrow">Melhores ofertas</p><h2 class="mt-1 text-lg font-bold">Tarifas confirmadas</h2></div><Link href="/flights" class="text-sm font-semibold text-sky-700 no-underline">Ver todos →</Link></div>
+      <div v-if="!offers.length" class="px-5 py-12 text-center"><p class="text-lg font-semibold">Ainda não há ofertas confirmadas</p><p class="mt-2 text-sm text-slate-500">Quando a próxima coleta terminar, os melhores preços aparecerão aqui.</p></div>
+      <div v-else class="divide-y divide-slate-100"><article v-for="offer in offers" :key="offer.id" class="flex items-center justify-between gap-4 px-5 py-4"><div><b>{{ offer.result.itinerary.origin_iata }} → {{ offer.result.itinerary.destination_iata }}</b><p class="mt-1 text-sm text-slate-500">{{ offer.result.itinerary.stops }} escala(s) · tarifa confirmada</p></div><strong class="text-lg">{{ money(offer.total_price_brl) }}</strong></article></div>
+    </section>
+  </AppLayout>
+</template>

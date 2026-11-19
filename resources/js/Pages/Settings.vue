@@ -1,0 +1,6 @@
+<script setup>
+import AppLayout from '../Components/AppLayout.vue'
+defineProps({ provider: String, timezone: String, realRequestsEnabled: Boolean, configured: Boolean })
+</script>
+
+<template><AppLayout><section><p class="eyebrow">Ambiente</p><h1 class="page-title mt-2">Configurações</h1><p class="page-subtitle">Status das integrações locais. Nenhum segredo é mostrado nesta tela.</p></section><section class="panel mt-8 divide-y divide-slate-100"><div class="flex items-center justify-between p-6"><div><b>Provedor de voos</b><p class="mt-1 text-sm text-slate-500">{{ provider }}</p></div><span :class="configured ? 'status status-success' : 'status status-danger'">{{ configured ? 'Credencial configurada' : 'Não configurada' }}</span></div><div class="flex items-center justify-between p-6"><div><b>Consultas reais</b><p class="mt-1 text-sm text-slate-500">Controladas pelo orçamento diário.</p></div><span :class="realRequestsEnabled ? 'status status-success' : 'status status-neutral'">{{ realRequestsEnabled ? 'Habilitadas' : 'Desabilitadas' }}</span></div><div class="flex items-center justify-between p-6"><div><b>Fuso horário</b><p class="mt-1 text-sm text-slate-500">Usado para os agendamentos.</p></div><span class="status status-neutral">{{ timezone }}</span></div></section></AppLayout></template>

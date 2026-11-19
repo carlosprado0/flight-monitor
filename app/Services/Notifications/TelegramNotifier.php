@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Http;
 
 final class TelegramNotifier
 {
+    public function __construct(private TelegramMessageFormatter $formatter) {}
+
     public function sendPriceAlert(PriceAlert $alert, FlightItinerary $itinerary): void
     {
         $dedupe = "price-alert:{$alert->dedupe_key}";
@@ -18,12 +20,11 @@ final class TelegramNotifier
         if ($log->status === 'sent') {
             return;
         }
-        $text = sprintf("Flight Monitor — alerta de preço\nR$ %s — %s → %s\n%s", number_format((float) $alert->current_price_brl, 2, ',', '.'), $itinerary->origin_iata, $itinerary->destination_iata, $alert->alert_type === 'target' ? 'Preço-alvo atingido.' : 'Queda de preço detectada.');
-        try {
-            Http::timeout(10)->post('https://api.telegram.org/bot'.config('flights.telegram.token').'/sendMessage', ['chat_id' => config('flights.telegram.chat_id'), 'text' => $text])->throw();
-            $log->update(['status' => 'sent', 'sent_at' => now()]);
+
+        if ($this->send($this->formatter->priceAlert($alert, $itinerary))) {
+            $log->update(['status' => 'sent', 'sent_at' => now(), 'error_summary' => null]);
             $alert->update(['status' => 'sent']);
-        } catch (\Throwable) {
+        } else {
             $log->update(['status' => 'failed', 'error_summary' => 'Falha ao enviar alerta pelo Telegram.']);
             $alert->update(['status' => 'failed']);
         }
@@ -38,14 +39,38 @@ final class TelegramNotifier
         }
 
         $offers = FlightPriceObservation::with('result.itinerary')->where('monitoring_run_id', $run->id)->whereNotNull('total_price_brl')->orderBy('total_price_brl')->limit(10)->get();
-        $lines = $offers->map(fn ($offer) => sprintf('R$ %s — %s → %s · %d escala(s)', number_format((float) $offer->total_price_brl, 2, ',', '.'), $offer->result->itinerary->origin_iata, $offer->result->itinerary->destination_iata, $offer->result->itinerary->stops));
-        $text = $lines->isEmpty() ? 'Flight Monitor: nenhuma oferta confirmada nesta coleta.' : "Flight Monitor — melhores ofertas\n".$lines->implode("\n");
+        $text = $offers->isEmpty() ? $this->formatter->noOffers($run) : $this->formatter->digest($offers, $run);
+        if ($this->send($text)) {
+            $log->update(['status' => 'sent', 'sent_at' => now(), 'error_summary' => null]);
+        } else {
+            $log->update(['status' => 'failed', 'error_summary' => 'Falha ao enviar o resumo pelo Telegram.']);
+        }
+    }
+
+    public function sendTest(): bool
+    {
+        return $this->send($this->formatter->test());
+    }
+
+    private function send(string $text): bool
+    {
+        $token = config('flights.telegram.token');
+        $chatId = config('flights.telegram.chat_id');
+        if (! $token || ! $chatId) {
+            return false;
+        }
 
         try {
-            Http::timeout(10)->post('https://api.telegram.org/bot'.config('flights.telegram.token').'/sendMessage', ['chat_id' => config('flights.telegram.chat_id'), 'text' => $text])->throw();
-            $log->update(['status' => 'sent', 'sent_at' => now(), 'error_summary' => null]);
+            Http::timeout(10)->post("https://api.telegram.org/bot{$token}/sendMessage", [
+                'chat_id' => $chatId,
+                'text' => $text,
+                'parse_mode' => 'HTML',
+                'disable_web_page_preview' => true,
+            ])->throw();
+
+            return true;
         } catch (\Throwable) {
-            $log->update(['status' => 'failed', 'error_summary' => 'Falha ao enviar o resumo pelo Telegram.']);
+            return false;
         }
     }
 }

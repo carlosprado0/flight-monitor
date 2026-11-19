@@ -37,6 +37,34 @@ final class IgnavFlightProvider implements FlightProviderInterface
         return null;
     }
 
+    /** @return list<array{provider_name:string,provider_type:?string,fare_name:?string,specificity:?string,legs:array,url:string,price_amount:mixed,price_currency:?string}> */
+    public function bookingOptions(string $providerId): array
+    {
+        $data = $this->request('/fares/booking-links', ['ignav_id' => $providerId]);
+        $options = [];
+        foreach ($data['booking_options'] ?? [] as $option) {
+            foreach ($option['links'] ?? [] as $link) {
+                $url = $this->bookingUrl($link['url'] ?? null);
+                if ($url === null) {
+                    continue;
+                }
+                $price = $link['price'] ?? [];
+                $options[] = [
+                    'provider_name' => (string) ($link['provider_name'] ?? 'Fornecedor'),
+                    'provider_type' => isset($link['provider_type']) ? (string) $link['provider_type'] : null,
+                    'fare_name' => isset($link['fare_name']) ? (string) $link['fare_name'] : null,
+                    'specificity' => isset($link['specificity']) ? (string) $link['specificity'] : null,
+                    'legs' => array_values($option['legs'] ?? $option['leg_indexes'] ?? []),
+                    'url' => $url,
+                    'price_amount' => $price['amount'] ?? null,
+                    'price_currency' => isset($price['currency']) ? (string) $price['currency'] : null,
+                ];
+            }
+        }
+
+        return $options;
+    }
+
     private function dates(FlightSearch $search, string $origin): array
     {
         if ($search->date_mode === 'exact_dates') {
@@ -70,6 +98,9 @@ final class IgnavFlightProvider implements FlightProviderInterface
             if ($response->status() === 429) {
                 throw new RuntimeException('Ignav limitou as consultas.');
             }
+            if ($response->status() === 404) {
+                throw new RuntimeException('Ignav não disponibilizou links para este voo.');
+            }
             if ($response->serverError()) {
                 throw new RuntimeException('Ignav indisponível.');
             }
@@ -94,6 +125,16 @@ final class IgnavFlightProvider implements FlightProviderInterface
             return null;
         }
 
-        return new FlightOffer($item['ignav_id'], $data['origin'] ?? $origin, $data['destination'] ?? $destination, new DateTimeImmutable($first['departure_time_utc']), isset($last['arrival_time_utc']) ? new DateTimeImmutable($last['arrival_time_utc']) : null, (string) $price['amount'], $price['currency'], max(count($segments) - 1, 0), $item['outbound']['duration_minutes'] ?? null, array_merge($segments, $item['inbound']['segments'] ?? []), $item['bags'] ?? ['status' => 'unknown'], ($price['status'] ?? 'unverified') !== 'verified', ($price['status'] ?? null) === 'verified', null, isset($data['observed_at']) ? new DateTimeImmutable($data['observed_at']) : null);
+        return new FlightOffer($item['ignav_id'], $data['origin'] ?? $origin, $data['destination'] ?? $destination, new DateTimeImmutable($first['departure_time_utc']), isset($last['arrival_time_utc']) ? new DateTimeImmutable($last['arrival_time_utc']) : null, (string) $price['amount'], $price['currency'], max(count($segments) - 1, 0), $item['outbound']['duration_minutes'] ?? null, array_merge($segments, $item['inbound']['segments'] ?? []), $item['bags'] ?? ['status' => 'unknown'], ($price['status'] ?? 'unverified') !== 'verified', ($price['status'] ?? null) === 'verified', $item['booking_url'] ?? $item['booking_link'] ?? null, isset($data['observed_at']) ? new DateTimeImmutable($data['observed_at']) : null);
+    }
+
+    private function bookingUrl(mixed $url): ?string
+    {
+        if (! is_string($url) || $url === '') {
+            return null;
+        }
+        $url = preg_match('#^https?://#i', $url) ? $url : "https://{$url}";
+
+        return filter_var($url, FILTER_VALIDATE_URL) && in_array(parse_url($url, PHP_URL_SCHEME), ['http', 'https'], true) ? $url : null;
     }
 }

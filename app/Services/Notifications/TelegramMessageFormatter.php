@@ -1,0 +1,122 @@
+<?php
+
+namespace App\Services\Notifications;
+
+use App\Models\FlightItinerary;
+use App\Models\FlightPriceObservation;
+use App\Models\MonitoringRun;
+use App\Models\PriceAlert;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
+
+final class TelegramMessageFormatter
+{
+    private const TIMEZONE = 'America/Sao_Paulo';
+
+    public function digest(Collection $offers, MonitoringRun $run): string
+    {
+        $header = "✈️ <b>Flight Monitor</b>\n<b>Resumo de ofertas</b>\nTarifas encontradas na última coleta:";
+        $footer = $this->footer($run->completed_at ?? $run->started_at);
+        $lines = [];
+        foreach ($offers as $offer) {
+            $line = $this->offer($offer);
+            if (mb_strlen($header."\n\n".implode("\n\n", [...$lines, $line]).$footer) > 3900) {
+                break;
+            }
+            $lines[] = $line;
+        }
+
+        return $header."\n\n".implode("\n\n", $lines).$footer;
+    }
+
+    public function noOffers(MonitoringRun $run): string
+    {
+        return "✈️ <b>Flight Monitor</b>\n<b>Coleta concluída</b>\n\nNenhuma oferta em BRL foi encontrada nesta coleta.".$this->footer($run->completed_at ?? $run->started_at, 'Nenhum alerta foi enviado.');
+    }
+
+    public function priceAlert(PriceAlert $alert, FlightItinerary $itinerary): string
+    {
+        $title = $alert->alert_type === 'target' ? '🎯 <b>Preço-alvo atingido</b>' : '📉 <b>Queda de preço detectada</b>';
+        $text = "✈️ <b>Flight Monitor</b>\n{$title}\n\n<b>".$this->money($alert->current_price_brl)."</b>\n".$this->route($itinerary);
+        $comparison = $this->comparison($alert->previous_price_brl, $alert->current_price_brl);
+        if ($comparison !== null) {
+            $text .= "\n\n{$comparison}";
+        }
+        if ($link = $this->bookingLink($itinerary->booking_url)) {
+            $text .= "\n\n{$link}";
+        }
+
+        return $text.$this->footer($alert->created_at, 'Oferta sujeita a disponibilidade.');
+    }
+
+    public function test(): string
+    {
+        $run = new MonitoringRun(['started_at' => now()]);
+
+        return "✈️ <b>Flight Monitor</b>\n<b>🧪 Teste de integração</b>\n\nEsta é uma <b>simulação</b> de mensagem. Nenhuma oferta real foi consultada ou monitorada.".$this->footer($run->started_at, 'Mensagem de teste do Telegram.');
+    }
+
+    private function offer(FlightPriceObservation $offer): string
+    {
+        $itinerary = $offer->result->itinerary;
+        $text = '<b>'.$this->money($offer->total_price_brl)."</b>\n".$this->route($itinerary);
+        if ($link = $this->bookingLink($itinerary->booking_url)) {
+            $text .= "\n{$link}";
+        }
+
+        return $text;
+    }
+
+    private function route(FlightItinerary $itinerary): string
+    {
+        $stops = (int) $itinerary->stops;
+
+        return $this->escape($itinerary->origin_iata).' → '.$this->escape($itinerary->destination_iata)."\n".($stops === 0 ? 'Voo direto' : $stops.' '.($stops === 1 ? 'escala' : 'escalas'));
+    }
+
+    private function comparison(mixed $previous, mixed $current): ?string
+    {
+        if (! is_numeric($previous) || ! is_numeric($current) || (float) $previous <= (float) $current || (float) $previous <= 0) {
+            return null;
+        }
+        $saving = (float) $previous - (float) $current;
+        $percent = $saving / (float) $previous * 100;
+
+        return 'Antes: '.$this->money($previous)."\nEconomia: <b>".$this->money($saving).' ('.number_format($percent, 1, ',', '.').'%)</b>';
+    }
+
+    private function footer(mixed $collectedAt, ?string $note = null): string
+    {
+        $time = $collectedAt instanceof CarbonInterface ? $collectedAt : now();
+        $time = $time->copy()->setTimezone(self::TIMEZONE);
+        $next = $time->copy();
+        if ($next->hour < 8) {
+            $next->setTime(8, 0);
+        } elseif ($next->hour < 18) {
+            $next->setTime(18, 0);
+        } else {
+            $next->addDay()->setTime(8, 0);
+        }
+
+        return "\n\n<i>Coletado em {$time->format('d/m/Y, H:i')} (".self::TIMEZONE.")</i>\nPróximo monitoramento: <b>{$next->format('H')}h</b>".($note ? "\n<i>{$this->escape($note)}</i>" : '');
+    }
+
+    private function bookingLink(mixed $url): ?string
+    {
+        if (! is_string($url) || ! filter_var($url, FILTER_VALIDATE_URL) || ! in_array(parse_url($url, PHP_URL_SCHEME), ['http', 'https'], true)) {
+            return null;
+        }
+
+        return '<a href="'.$this->escape($url).'">Consultar oferta</a>';
+    }
+
+    private function money(mixed $value): string
+    {
+        return 'R$ '.number_format((float) $value, 2, ',', '.');
+    }
+
+    private function escape(mixed $value): string
+    {
+        return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+}

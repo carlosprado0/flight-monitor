@@ -9,7 +9,6 @@ const navigation = [
   { label: 'Visão geral', href: '/dashboard', icon: '⌂' },
   { label: 'Pesquisas', href: '/searches', icon: '⌕' },
   { label: 'Voos', href: '/flights', icon: '✈' },
-  { label: 'Histórico', href: '/history', icon: '◷' },
   { label: 'Monitoramento', href: '/monitoring', icon: '◉' },
 ]
 
