@@ -1,1 +1,12 @@
-<?php namespace App\Models; use Illuminate\Database\Eloquent\Model; class ApiBudget extends Model { protected $guarded=[]; protected $casts=['effective_date'=>'date']; }
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class ApiBudget extends Model
+{
+    protected $guarded = [];
+
+    protected $casts = ['effective_date' => 'date'];
+}

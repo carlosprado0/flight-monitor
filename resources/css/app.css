@@ -1,1 +1,25 @@
-@tailwind base; @tailwind components; @tailwind utilities; body{@apply bg-slate-50 text-slate-900;} a{@apply text-blue-700 underline;} button{@apply rounded bg-blue-700 px-3 py-2 text-white disabled:opacity-50;} input,select{@apply w-full rounded border-slate-300;}
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body { @apply bg-slate-950 font-sans text-slate-900 antialiased; }
+  input, select { @apply mt-1 w-full rounded-lg border-slate-300 bg-white px-3 py-2 text-sm shadow-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100; }
+  label { @apply block text-sm font-medium text-slate-700; }
+}
+
+@layer components {
+  .nav-link { @apply text-sm text-slate-300 no-underline hover:text-white; }
+  .page-title { @apply text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl; }
+  .page-subtitle { @apply mt-2 text-sm leading-6 text-slate-500; }
+  .panel { @apply rounded-2xl border border-slate-200 bg-white shadow-sm; }
+  .metric-card { @apply panel p-5; }
+  .eyebrow { @apply text-xs font-semibold uppercase tracking-[0.16em] text-slate-400; }
+  .primary-button { @apply inline-flex items-center justify-center rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-semibold text-slate-950 no-underline transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50; }
+  .secondary-button { @apply inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 no-underline transition hover:border-slate-300 hover:bg-slate-50; }
+  .status { @apply inline-flex rounded-full px-2.5 py-1 text-xs font-semibold; }
+  .status-success { @apply bg-emerald-50 text-emerald-700; }
+  .status-warning { @apply bg-amber-50 text-amber-700; }
+  .status-danger { @apply bg-rose-50 text-rose-700; }
+  .status-neutral { @apply bg-slate-100 text-slate-600; }
+}

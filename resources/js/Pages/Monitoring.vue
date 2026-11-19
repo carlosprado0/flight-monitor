@@ -1,1 +1,0 @@
-<script setup>defineProps({runs:Object,budget:Object})</script><template><main class="mx-auto max-w-5xl p-6"><h1 class="text-3xl font-bold">Monitoramento</h1><p>O monitor remoto encerra ao fim de cada execução.</p><ul><li v-for="run in runs.data" :key="run.id">{{run.started_at}} — {{run.status}} — {{run.request_count}} observações</li></ul></main></template>

@@ -1,36 +1,95 @@
 # Flight Monitor
 
-Monitor pessoal de passagens com Laravel 13, Inertia/Vue, PostgreSQL, Ignav e Telegram. O dashboard é local neste MVP; o GitHub Actions executa somente o comando Laravel e persiste no Neon. Não há Vercel, compra de passagens, cadastro público ou consultas reais habilitadas por padrão.
+Monitor pessoal de passagens aéreas feito com Laravel, Inertia/Vue, PostgreSQL, Ignav e Telegram. Cada pesquisa pode ter várias origens, um destino, período, escalas, preço-alvo e percentual mínimo de queda. As coletas persistem itinerários e histórico de preços; ofertas elegíveis geram alerta e o ciclo matinal envia um resumo pelo Telegram.
+
+O projeto não compra passagens e não faz consultas reais por padrão. Preços exibidos representam a última coleta concluída, não cotações em tempo real.
 
 ## Instalação local
 
 ```bash
 cp .env.example .env
 docker compose up -d postgres
-composer install && npm install
+composer install
+npm install
 php artisan key:generate
 php artisan migrate
 php artisan owner:create voce@exemplo.com --name='Seu nome'
-npm run dev # outro terminal: php artisan serve
-php artisan flights:monitor --provider=fake
 ```
 
-Para verificar: `composer test`, `composer lint` e `npm run build`. O modo `fake` cria dados fictícios e não faz rede. O comando é síncrono e funciona sem servidor HTTP.
+Em dois terminais:
 
-## Integrações e segurança
+```bash
+npm run dev
+php artisan serve
+```
 
-Ignav permanece bloqueada até que **todas** as variáveis sejam explicitamente configuradas: `IGNAV_API_KEY`, `IGNAV_ENABLE_REAL_REQUESTS=true`, `IGNAV_MAX_REQUESTS_PER_DAY` maior que zero e `IGNAV_REMAINING_FREE_REQUESTS` maior que zero. O contador diário é transacional. Não habilite faturamento no painel Ignav: os valores informados são apenas estimativas locais e devem incluir uso fora deste projeto. A implementação não inventa resultados nem links; a adaptação do payload Ignav deve ser confirmada contra a documentação atual antes da primeira ativação.
+Abra `http://127.0.0.1:8000`, entre com o proprietário e crie uma pesquisa. Use `docker compose up -d postgres` sempre que o PostgreSQL local não estiver em execução.
 
-Para Telegram, configure `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID`, então execute `php artisan telegram:test --confirm`. Nunca use esse comando no CI.
+## Configuração e segurança
 
-O proprietário precisa criar o projeto Neon, o bot Telegram e as credenciais Ignav; não é possível nem apropriado criar esses recursos sem acesso às respectivas contas. Nenhuma credencial deve ser enviada por chat.
+Copie apenas os valores locais para `.env`; este arquivo não deve ser versionado. A lista e explicação das variáveis está em `.env.example`.
 
-No Neon, preencha `DATABASE_URL` com SSL e execute `php artisan migrate --force` uma única vez e com cuidado; nunca `migrate:fresh` em produção.
+Para habilitar Ignav, configure uma chave válida, habilite explicitamente as consultas reais e defina limites diários compatíveis com a sua conta. Cada chamada é reservada antes de sair e registrada em `provider_api_usages`; o limite é deliberadamente conservador quando uma execução é interrompida.
 
-## GitHub Actions
+Para Telegram, configure o token do bot e o chat do usuário que iniciou conversa com ele. Valide com:
 
-Crie os Secrets `APP_KEY`, `DATABASE_URL`, `IGNAV_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` e as Variables de orçamento Ignav. O workflow usa 11:00 e 21:00 UTC, equivalentes a 08:00 e 18:00 em São Paulo em 2026 (UTC−3). Schedules do GitHub podem atrasar, ser ignorados e ser desativados por inatividade: não há SLA. Desative o workflow para parar o monitoramento.
+```bash
+php artisan telegram:test --confirm
+```
 
-## Limitações conhecidas
+Nunca envie credenciais, tokens ou IDs de chat por commit, issue, log público ou conversa.
 
-É necessária uma confirmação prática do formato atual dos endpoints Ignav com credenciais autorizadas; até isso, o adapter falha fechado. As credenciais, banco Neon e bot são responsabilidades do proprietário e nunca devem ir ao repositório.
+## Comandos úteis
+
+```bash
+# Não faz rede nem altera banco.
+php artisan flights:monitor --dry-run
+
+# Demonstração local: grava ofertas fictícias; não envia alertas.
+php artisan flights:monitor --provider=fake
+
+# Coleta real; consome o orçamento local configurado e pode enviar resumo.
+php artisan flights:monitor --provider=ignav --digest=auto
+
+# Valida o envio do bot de forma explícita.
+php artisan telegram:test --confirm
+
+# Qualidade.
+composer lint
+composer test
+npm run build
+```
+
+Não interrompa uma coleta real com `Ctrl+C`: a reserva de orçamento fica registrada para não correr o risco de exceder a cota do provedor.
+
+## Agendamento
+
+O Laravel agenda `flights:monitor --provider=ignav --digest=auto` às 08h e 18h no fuso de `FLIGHT_MONITOR_TIMEZONE`. Para manter o processo local ativo, execute em um terminal próprio:
+
+```bash
+php artisan schedule:work
+```
+
+Em servidor, use cron a cada minuto:
+
+```cron
+* * * * * cd /caminho/flight-monitor && php artisan schedule:run >> /dev/null 2>&1
+```
+
+O workflow em `.github/workflows/monitor-flights.yml` também pode executar a coleta via GitHub Actions. Antes de ativá-lo, configure os Secrets e Variables indicados no workflow e migre o banco remoto. Schedules do GitHub podem atrasar ou ser desativados por inatividade; não há SLA.
+
+## Banco e comportamento
+
+- `flight_searches` guarda regras de monitoramento; arquivar preserva histórico e interrompe novas consultas.
+- `flight_itineraries`, `flight_search_results` e `flight_price_observations` guardam a oferta e cada preço observado.
+- `api_budgets` limita o uso por dia e `provider_api_usages` audita cada tentativa de chamada.
+- `price_alerts` e `notification_logs` deduplicam alertas e resumos enviados.
+
+Alertas de preço exigem valor em BRL: são disparados ao atingir o preço-alvo ou quando a queda em relação à observação anterior alcança o percentual configurado. A repetição é limitada por `FLIGHT_ALERT_COOLDOWN_HOURS`.
+
+## Limitações atuais
+
+- O adaptador Ignav depende do contrato de payload disponibilizado pela conta e ainda não produz links de reserva.
+- Moedas diferentes de BRL são preservadas, mas não são convertidas nem entram em alertas até existir uma fonte de câmbio confiável.
+- A reconciliação de chamadas interrompidas é auditável, porém conservadora: créditos não são liberados automaticamente.
+- Execute uma coleta real completa, sem interrupção, antes de confiar nos alertas em produção.

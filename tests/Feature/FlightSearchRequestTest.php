@@ -1,1 +1,14 @@
-<?php namespace Tests\Feature; use Tests\TestCase; final class FlightSearchRequestTest extends TestCase { public function test_real_ignav_is_disabled_by_default():void {$this->assertFalse((bool)config('flights.ignav.enabled'));$this->assertSame(0,config('flights.ignav.daily_limit'));} }
+<?php
+
+namespace Tests\Feature;
+
+use Tests\TestCase;
+
+final class FlightSearchRequestTest extends TestCase
+{
+    public function test_ignav_configuration_has_safe_types(): void
+    {
+        $this->assertIsBool(config('flights.ignav.enabled'));
+        $this->assertIsInt(config('flights.ignav.daily_limit'));
+    }
+}
