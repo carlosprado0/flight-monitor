@@ -1,0 +1,1 @@
+<script setup>defineProps({search:Object})</script><template><main class="mx-auto max-w-5xl p-6"><h1 class="text-3xl font-bold">{{search.name}}</h1><p>{{search.origins.map(o=>o.origin_iata).join(', ')}} → {{search.destination_iata}}</p><p v-if="!search.results.length">Sem resultados ainda.</p></main></template>

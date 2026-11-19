@@ -1,0 +1,20 @@
+name: CI
+on: [push, pull_request]
+permissions: {contents: read}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres: {image: postgres:16, env: {POSTGRES_DB: flight_monitor, POSTGRES_USER: flight_monitor, POSTGRES_PASSWORD: flight_monitor}, ports: ['5432:5432'], options: >- --health-cmd "pg_isready -U flight_monitor" --health-interval 10s --health-timeout 5s --health-retries 5}
+    env: {APP_ENV: testing, DB_CONNECTION: pgsql, DB_HOST: 127.0.0.1, DB_DATABASE: flight_monitor, DB_USERNAME: flight_monitor, DB_PASSWORD: flight_monitor, FLIGHT_PROVIDER: fake, IGNAV_ENABLE_REAL_REQUESTS: 'false'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: {php-version: '8.3', extensions: pdo_pgsql}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: composer install --no-interaction --prefer-dist
+      - run: npm ci
+      - run: php artisan key:generate --env=testing
+      - run: php artisan migrate --force
+      - run: composer lint && composer test && npm run build

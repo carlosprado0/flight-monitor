@@ -1,0 +1,31 @@
+name: Monitor flights
+on:
+  schedule:
+    - cron: '0 11,21 * * *' # America/Sao_Paulo is UTC-3; GitHub schedule has no timezone key.
+  workflow_dispatch:
+    inputs: {digest: {description: 'Send 08:00 digest (yes/no)', required: true, default: 'no'}}
+permissions: {contents: read}
+concurrency: {group: flight-monitor-production, cancel-in-progress: false}
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_ENV: production
+      APP_DEBUG: 'false'
+      QUEUE_CONNECTION: sync
+      APP_KEY: ${{ secrets.APP_KEY }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      IGNAV_API_KEY: ${{ secrets.IGNAV_API_KEY }}
+      IGNAV_ENABLE_REAL_REQUESTS: ${{ vars.IGNAV_ENABLE_REAL_REQUESTS }}
+      IGNAV_MAX_REQUESTS_PER_DAY: ${{ vars.IGNAV_MAX_REQUESTS_PER_DAY }}
+      IGNAV_REMAINING_FREE_REQUESTS: ${{ vars.IGNAV_REMAINING_FREE_REQUESTS }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: {php-version: '8.3', extensions: pdo_pgsql}
+      - run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+      - run: test -n "$APP_KEY" -a -n "$DATABASE_URL" -a -n "$IGNAV_API_KEY"
+      - run: php artisan flights:monitor --provider=ignav --digest=auto

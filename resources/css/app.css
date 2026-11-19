@@ -1,0 +1,1 @@
+@tailwind base; @tailwind components; @tailwind utilities; body{@apply bg-slate-50 text-slate-900;} a{@apply text-blue-700 underline;} button{@apply rounded bg-blue-700 px-3 py-2 text-white disabled:opacity-50;} input,select{@apply w-full rounded border-slate-300;}

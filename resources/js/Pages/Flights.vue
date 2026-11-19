@@ -1,0 +1,1 @@
+<template><main class="mx-auto max-w-5xl p-6"><h1 class="text-3xl font-bold">Voos</h1><p>Os itinerários aparecem após uma coleta. Bagagem e links só são exibidos quando retornados pelo provedor.</p></main></template>
