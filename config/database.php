@@ -1,6 +1,7 @@
 <?php
 
 $databaseUrl = env('DATABASE_URL');
+$useEmulatedPrepares = (bool) filter_var(env('DB_EMULATE_PREPARES', $databaseUrl ? true : false), FILTER_VALIDATE_BOOL);
 
 return [
     'default' => env('DB_CONNECTION', 'pgsql'),
@@ -17,6 +18,7 @@ return [
             'prefix' => '',
             'schema' => 'public',
             'sslmode' => env('DB_SSLMODE', $databaseUrl ? 'require' : 'prefer'),
+            'options' => extension_loaded('pdo_pgsql') ? [PDO::ATTR_EMULATE_PREPARES => $useEmulatedPrepares] : [],
         ],
     ],
     'migrations' => 'migrations',
