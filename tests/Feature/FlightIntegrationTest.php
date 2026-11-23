@@ -31,6 +31,15 @@ final class FlightIntegrationTest extends TestCase
             ->assertSee('example.test/reserva');
     }
 
+    public function test_owner_can_revoke_a_public_flight_link(): void
+    {
+        [$user, $result] = $this->createResult();
+        $token = $result->ensureShareToken();
+
+        $this->actingAs($user)->delete("/flights/{$result->id}/share")->assertRedirect();
+        $this->get('/shared/flights/'.$token)->assertNotFound();
+    }
+
     public function test_ignav_offer_search_records_a_budget_reservation_and_parses_a_real_shape(): void
     {
         [$user] = $this->createResult();

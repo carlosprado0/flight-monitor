@@ -14,6 +14,8 @@ Route::middleware('auth')->group(function () {
     Route::patch('/searches/{flightSearch}/restore', [FlightSearchController::class, 'restore'])->name('searches.restore');
     Route::resource('searches', FlightSearchController::class)->parameters(['searches' => 'flightSearch']);
     Route::get('/flights', [FlightDataController::class, 'flights'])->name('flights');
+    Route::post('/flights/{result}/share', [FlightDataController::class, 'share'])->name('flights.share');
+    Route::delete('/flights/{result}/share', [FlightDataController::class, 'revokeShare'])->name('flights.share.revoke');
     Route::post('/flights/{result}/booking-links', [FlightDataController::class, 'bookingLinks'])->name('flights.booking-links');
     Route::get('/flights/{result}', [FlightDataController::class, 'show'])->name('flights.show');
     Route::get('/settings', SettingsController::class)->name('settings');

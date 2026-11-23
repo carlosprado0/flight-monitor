@@ -9,7 +9,7 @@ class FlightSearch extends Model
 {
     use HasUuids;
 
-    protected $fillable = ['name', 'destination_iata', 'trip_type', 'date_mode', 'departure_date', 'departure_month', 'return_date', 'min_stay_days', 'max_stay_days', 'passengers', 'max_stops', 'target_price_brl', 'drop_threshold_pct', 'preferred_booking_provider', 'is_active', 'archived_at'];
+    protected $fillable = ['name', 'destination_iata', 'trip_type', 'date_mode', 'departure_date', 'departure_month', 'return_date', 'min_stay_days', 'max_stay_days', 'passengers', 'max_stops', 'target_price_brl', 'drop_threshold_pct', 'preferred_booking_provider', 'daily_request_limit', 'consecutive_failures', 'is_active', 'archived_at'];
 
     protected $casts = ['departure_date' => 'date', 'departure_month' => 'date', 'return_date' => 'date', 'is_active' => 'boolean', 'archived_at' => 'datetime'];
 

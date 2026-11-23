@@ -3,13 +3,14 @@
 namespace App\Services\Budget;
 
 use App\Models\ApiBudget;
+use App\Models\FlightSearch;
 use App\Models\ProviderApiUsage;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 final class ApiUsageLimiter
 {
-    public function reserve(string $provider = 'ignav', ?string $monitoringRunId = null, string $category = 'fare_search'): ProviderApiUsage
+    public function reserve(string $provider = 'ignav', ?string $monitoringRunId = null, string $category = 'fare_search', ?FlightSearch $search = null, ?string $origin = null): ProviderApiUsage
     {
         if (! config('flights.ignav.enabled') || ! config('flights.ignav.key')) {
             throw new RuntimeException('Consultas reais Ignav estão desabilitadas.');
@@ -20,8 +21,11 @@ final class ApiUsageLimiter
         if ($limit < 1 || $remaining < 1) {
             throw new RuntimeException('Orçamento Ignav não configurado ou esgotado.');
         }
+        if ($search && $this->reachedSearchLimit($search)) {
+            throw new RuntimeException('Limite diário desta pesquisa atingido.');
+        }
 
-        return DB::transaction(function () use ($provider, $limit, $remaining, $monitoringRunId, $category) {
+        return DB::transaction(function () use ($provider, $limit, $remaining, $monitoringRunId, $category, $search, $origin) {
             $allowance = min($limit, $remaining);
             $budget = ApiBudget::query()->lockForUpdate()->firstOrCreate(['provider' => $provider, 'effective_date' => today()], ['configured_allowance' => $allowance]);
             $budget->update(['configured_allowance' => $allowance]);
@@ -39,8 +43,22 @@ final class ApiUsageLimiter
                 'reserved_units' => 1,
                 'units_reconciled' => 0,
                 'monitoring_run_id' => $monitoringRunId,
+                'flight_search_id' => $search?->id,
+                'origin_iata' => $origin ? strtoupper($origin) : null,
             ]);
         });
+    }
+
+    public function reachedSearchLimit(FlightSearch $search): bool
+    {
+        if ($search->daily_request_limit === null) {
+            return false;
+        }
+
+        return ProviderApiUsage::query()
+            ->where('flight_search_id', $search->id)
+            ->whereDate('requested_at', today())
+            ->sum('reserved_units') >= $search->daily_request_limit;
     }
 
     public function consume(ProviderApiUsage $usage, ?int $httpStatus = null): void

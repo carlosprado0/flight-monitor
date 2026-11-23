@@ -4,6 +4,7 @@ namespace App\Services\Notifications;
 
 use App\Models\FlightItinerary;
 use App\Models\FlightPriceObservation;
+use App\Models\FlightSearch;
 use App\Models\MonitoringRun;
 use App\Models\PriceAlert;
 use Carbon\CarbonInterface;
@@ -56,6 +57,11 @@ final class TelegramMessageFormatter
         return "✈️ <b>Flight Monitor</b>\n<b>🧪 Teste de integração</b>\n\nEsta é uma <b>simulação</b> de mensagem. Nenhuma oferta real foi consultada ou monitorada.".$this->footer($run->started_at, 'Mensagem de teste do Telegram.');
     }
 
+    public function searchPaused(FlightSearch $search, string $reason): string
+    {
+        return "✈️ <b>Flight Monitor</b>\n⚠️ <b>Pesquisa pausada</b>\n\n<b>{$this->escape($search->name)}</b> foi pausada após {$search->consecutive_failures} falhas consecutivas.\nMotivo: {$this->escape(str($reason)->limit(180))}\n\nReative-a pela área de pesquisas após revisar a rota.";
+    }
+
     private function offer(FlightPriceObservation $offer): string
     {
         $itinerary = $offer->result->itinerary;
@@ -90,12 +96,14 @@ final class TelegramMessageFormatter
         $time = $collectedAt instanceof CarbonInterface ? $collectedAt : now();
         $time = $time->copy()->setTimezone(self::TIMEZONE);
         $next = $time->copy();
-        if ($next->hour < 8) {
-            $next->setTime(8, 0);
+        if ($next->hour < 6) {
+            $next->setTime(6, 0);
+        } elseif ($next->hour < 12) {
+            $next->setTime(12, 0);
         } elseif ($next->hour < 18) {
             $next->setTime(18, 0);
         } else {
-            $next->addDay()->setTime(8, 0);
+            $next->addDay()->setTime(6, 0);
         }
 
         return "\n\n<i>Coletado em {$time->format('d/m/Y, H:i')} (".self::TIMEZONE.")</i>\nPróximo monitoramento: <b>{$next->format('H')}h</b>".($note ? "\n<i>{$this->escape($note)}</i>" : '');

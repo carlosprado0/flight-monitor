@@ -4,6 +4,7 @@ namespace App\Services\Notifications;
 
 use App\Models\FlightItinerary;
 use App\Models\FlightPriceObservation;
+use App\Models\FlightSearch;
 use App\Models\FlightSearchResult;
 use App\Models\MonitoringRun;
 use App\Models\NotificationLog;
@@ -52,6 +53,11 @@ final class TelegramNotifier
     public function sendTest(): bool
     {
         return $this->send($this->formatter->test());
+    }
+
+    public function sendSearchPaused(FlightSearch $search, string $reason): void
+    {
+        $this->send($this->formatter->searchPaused($search, $reason));
     }
 
     private function send(string $text, ?string $detailUrl = null): bool

@@ -12,11 +12,11 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withSchedule(function (Schedule $schedule): void {
         $schedule->command('flights:reconcile-budget')
-            ->twiceDaily(7, 17)
+            ->cron('0 5,11,17 * * *')
             ->timezone(config('flights.timezone'))
             ->withoutOverlapping();
         $schedule->command('flights:monitor --provider=ignav --digest=auto')
-            ->twiceDaily(8, 18)
+            ->cron('0 6,12,18 * * *')
             ->timezone(config('flights.timezone'))
             ->withoutOverlapping();
     })

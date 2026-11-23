@@ -52,7 +52,7 @@ final class FlightDataController extends Controller
 
     public function show(Request $request, FlightSearchResult $result)
     {
-        abort_unless($result->search()->where('user_id', request()->user()->id)->exists(), 404);
+        $this->owned($result);
 
         return Inertia::render('Flights/Show', [
             'result' => $this->details($result),
@@ -74,7 +74,7 @@ final class FlightDataController extends Controller
 
     public function bookingLinks(FlightSearchResult $result, IgnavFlightProvider $provider)
     {
-        abort_unless($result->search()->where('user_id', request()->user()->id)->exists(), 404);
+        $this->owned($result);
         $itinerary = $result->itinerary;
         if ($itinerary->provider !== 'ignav' || ! $itinerary->provider_itinerary_id) {
             return redirect()->route('flights.show', ['result' => $result, 'booking' => 'unavailable']);
@@ -100,14 +100,44 @@ final class FlightDataController extends Controller
         return redirect()->route('flights.show', ['result' => $result, 'booking' => 'available']);
     }
 
-    private function details(FlightSearchResult $result): FlightSearchResult
+    public function share(FlightSearchResult $result)
     {
+        $this->owned($result);
         $result->ensureShareToken();
 
-        return $result->load([
+        return redirect()->route('flights.show', ['result' => $result, 'share' => 'available']);
+    }
+
+    public function revokeShare(FlightSearchResult $result)
+    {
+        $this->owned($result);
+        $result->forceFill(['share_token' => null])->save();
+
+        return redirect()->route('flights.show', ['result' => $result, 'share' => 'revoked']);
+    }
+
+    private function details(FlightSearchResult $result): FlightSearchResult
+    {
+        $result->load([
             'itinerary',
             'search.origins',
             'observations' => fn ($query) => $query->latest('fetched_at')->limit(30),
         ]);
+        $prices = $result->observations()->whereNotNull('total_price_brl');
+        $first = (clone $prices)->oldest('fetched_at')->first();
+        $latest = (clone $prices)->latest('fetched_at')->first();
+        $lowest = (clone $prices)->min('total_price_brl');
+        $result->setAttribute('price_stats', [
+            'lowest_brl' => $lowest,
+            'latest_brl' => $latest?->total_price_brl,
+            'variation_from_first_pct' => $first?->total_price_brl > 0 && $latest ? round((($latest->total_price_brl - $first->total_price_brl) / $first->total_price_brl) * 100, 1) : null,
+        ]);
+
+        return $result;
+    }
+
+    private function owned(FlightSearchResult $result): void
+    {
+        abort_unless($result->search()->where('user_id', request()->user()->id)->exists(), 404);
     }
 }

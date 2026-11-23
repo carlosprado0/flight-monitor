@@ -1,9 +1,9 @@
 name: Monitor flights
 on:
   schedule:
-    - cron: '0 11,21 * * *' # America/Sao_Paulo is UTC-3; GitHub schedule has no timezone key.
+    - cron: '0 9,15,21 * * *' # America/Sao_Paulo is UTC-3; GitHub schedule has no timezone key.
   workflow_dispatch:
-    inputs: {digest: {description: 'Send 08:00 digest (yes/no)', required: true, default: 'no'}}
+    inputs: {digest: {description: 'Send 06:00 digest (yes/no)', required: true, default: 'no'}}
 permissions: {contents: read}
 concurrency: {group: flight-monitor-production, cancel-in-progress: false}
 jobs:

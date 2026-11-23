@@ -16,4 +16,9 @@ class ProviderApiUsage extends Model
         'success_status' => 'boolean',
         'billable_assumed' => 'boolean',
     ];
+
+    public function search()
+    {
+        return $this->belongsTo(FlightSearch::class, 'flight_search_id');
+    }
 }

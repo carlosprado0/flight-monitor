@@ -51,6 +51,9 @@ php artisan flights:monitor --provider=fake
 # Coleta real; consome o orçamento local configurado e pode enviar resumo.
 php artisan flights:monitor --provider=ignav --digest=auto
 
+# Envia a coleta para uma fila configurada (requer worker ativo).
+php artisan flights:monitor --provider=ignav --digest=auto --queued
+
 # Valida o envio do bot de forma explícita.
 php artisan telegram:test --confirm
 
@@ -64,7 +67,7 @@ Não interrompa uma coleta real com `Ctrl+C`: a reserva de orçamento fica regis
 
 ## Agendamento
 
-O Laravel agenda `flights:monitor --provider=ignav --digest=auto` às 08h e 18h no fuso de `FLIGHT_MONITOR_TIMEZONE`. Para manter o processo local ativo, execute em um terminal próprio:
+O Laravel agenda `flights:monitor --provider=ignav --digest=auto` às 06h, 12h e 18h no fuso de `FLIGHT_MONITOR_TIMEZONE`. Para manter o processo local ativo, execute em um terminal próprio:
 
 ```bash
 php artisan schedule:work
@@ -78,18 +81,23 @@ Em servidor, use cron a cada minuto:
 
 O workflow em `.github/workflows/monitor-flights.yml` também pode executar a coleta via GitHub Actions. Antes de ativá-lo, configure os Secrets e Variables indicados no workflow e migre o banco remoto. Schedules do GitHub podem atrasar ou ser desativados por inatividade; não há SLA.
 
+Para usar fila de banco, defina `QUEUE_CONNECTION=database` e mantenha um worker ativo:
+
+```bash
+php artisan queue:work --tries=2 --timeout=840
+```
+
 ## Banco e comportamento
 
 - `flight_searches` guarda regras de monitoramento; arquivar preserva histórico e interrompe novas consultas.
 - `flight_itineraries`, `flight_search_results` e `flight_price_observations` guardam a oferta e cada preço observado.
-- `api_budgets` limita o uso por dia e `provider_api_usages` audita cada tentativa de chamada.
+- `api_budgets` limita o uso por dia e `provider_api_usages` audita cada tentativa por pesquisa e origem.
 - `price_alerts` e `notification_logs` deduplicam alertas e resumos enviados.
 
 Alertas de preço exigem valor em BRL: são disparados ao atingir o preço-alvo ou quando a queda em relação à observação anterior alcança o percentual configurado. A repetição é limitada por `FLIGHT_ALERT_COOLDOWN_HOURS`.
 
 ## Limitações atuais
 
-- O adaptador Ignav depende do contrato de payload disponibilizado pela conta e ainda não produz links de reserva.
-- Moedas diferentes de BRL são preservadas, mas não são convertidas nem entram em alertas até existir uma fonte de câmbio confiável.
-- A reconciliação de chamadas interrompidas é auditável, porém conservadora: créditos não são liberados automaticamente.
+- A fila é opcional: GitHub Actions continua executando coletas síncronas, pois não mantém worker permanente.
+- A reconciliação de chamadas interrompidas é auditável e conservadora: créditos não são liberados automaticamente.
 - Execute uma coleta real completa, sem interrupção, antes de confiar nos alertas em produção.

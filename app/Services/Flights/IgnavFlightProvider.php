@@ -27,7 +27,7 @@ final class IgnavFlightProvider implements FlightProviderInterface
     {
         [$departure, $return] = $this->dates($search, $origin);
         $body = array_filter(['origin' => $origin, 'destination' => $search->destination_iata, 'departure_date' => $departure, 'return_date' => $return, 'adults' => $search->passengers, 'max_stops' => $search->max_stops, 'market' => 'BR'], fn ($v) => $v !== null);
-        $data = $this->request($search->trip_type === 'round_trip' ? '/fares/round-trip' : '/fares/one-way', $body);
+        $data = $this->request($search->trip_type === 'round_trip' ? '/fares/round-trip' : '/fares/one-way', $body, $search, $origin);
 
         return array_values(array_filter(array_map(fn ($item) => $this->offer($item, $data, $origin, $search->destination_iata), $data['itineraries'] ?? [])));
     }
@@ -77,7 +77,7 @@ final class IgnavFlightProvider implements FlightProviderInterface
             'departure_date_range' => ['start' => $month->toDateString(), 'end' => $month->copy()->endOfMonth()->toDateString()],
             'stay_days' => $search->trip_type === 'round_trip' ? $search->min_stay_days : null,
             'adults' => $search->passengers, 'max_stops' => $search->max_stops, 'market' => 'BR',
-        ], fn ($v) => $v !== null));
+        ], fn ($v) => $v !== null), $search, $origin);
         $dates = array_values(array_filter($calendar['dates'] ?? [], fn ($date) => isset($date['price']['amount']) && $date['price']['amount'] > 0));
         if ($dates === []) {
             throw new RuntimeException('Ignav não encontrou tarifas para o período solicitado.');
@@ -87,9 +87,9 @@ final class IgnavFlightProvider implements FlightProviderInterface
         return [$dates[0]['departure_date'], $dates[0]['return_date'] ?? null];
     }
 
-    private function request(string $path, array $body): array
+    private function request(string $path, array $body, ?FlightSearch $search = null, ?string $origin = null): array
     {
-        $usage = $this->limiter->reserve('ignav', $this->monitoringRun?->id, ltrim($path, '/'));
+        $usage = $this->limiter->reserve('ignav', $this->monitoringRun?->id, ltrim($path, '/'), $search, $origin);
         try {
             $response = Http::baseUrl(config('flights.ignav.base_url'))->acceptJson()->withHeaders(['X-Api-Key' => config('flights.ignav.key')])->timeout(15)->retry(1, 300, fn ($e) => $e instanceof ConnectionException)->post($path, $body);
             if (in_array($response->status(), [401, 403], true)) {

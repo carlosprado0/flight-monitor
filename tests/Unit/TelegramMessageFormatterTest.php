@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Models\FlightItinerary;
 use App\Models\FlightPriceObservation;
+use App\Models\FlightSearch;
 use App\Models\FlightSearchResult;
 use App\Models\MonitoringRun;
 use App\Models\PriceAlert;
@@ -35,7 +36,7 @@ final class TelegramMessageFormatterTest extends TestCase
         $message = (new TelegramMessageFormatter)->noOffers($this->monitoringRun());
 
         $this->assertStringContainsString('Coleta concluída', $message);
-        $this->assertStringContainsString('Próximo monitoramento: <b>18h</b>', $message);
+        $this->assertStringContainsString('Próximo monitoramento: <b>12h</b>', $message);
     }
 
     public function test_target_alert_omits_comparison_without_a_valid_price_drop(): void
@@ -68,7 +69,18 @@ final class TelegramMessageFormatterTest extends TestCase
 
         $this->assertStringContainsString('Teste de integração', $message);
         $this->assertStringContainsString('<b>simulação</b>', $message);
-        $this->assertStringContainsString('Próximo monitoramento: <b>18h</b>', $message);
+        $this->assertStringContainsString('Próximo monitoramento: <b>12h</b>', $message);
+    }
+
+    public function test_paused_search_notification_escapes_the_reason(): void
+    {
+        $search = new FlightSearch(['name' => 'Dublin < teste', 'consecutive_failures' => 3]);
+
+        $message = (new TelegramMessageFormatter)->searchPaused($search, 'Erro <temporário>');
+
+        $this->assertStringContainsString('Pesquisa pausada', $message);
+        $this->assertStringContainsString('Dublin &lt; teste', $message);
+        $this->assertStringContainsString('Erro &lt;temporário&gt;', $message);
     }
 
     private function monitoringRun(): MonitoringRun
