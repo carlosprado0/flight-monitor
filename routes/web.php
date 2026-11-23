@@ -4,9 +4,11 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FlightDataController;
 use App\Http\Controllers\FlightSearchController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\SystemHealthController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard');
+Route::get('/health', SystemHealthController::class)->name('health');
 Route::get('/shared/flights/{token}', [FlightDataController::class, 'shared'])->whereUuid('token')->name('flights.shared');
 Route::middleware('auth')->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');

@@ -170,15 +170,16 @@ The dashboard shows per-route consumption only for calls made after the migratio
 ## Production: Neon, Vercel and GitHub Actions
 
 1. Set the production variables on Vercel, including `APP_URL`, `APP_KEY`, `DATABASE_URL`, session, Ignav and Telegram.
-2. After a deploy that changes the schema, run migrations over Neon's direct connection:
+2. For production migrations, use the manual `.github/workflows/migrate-production.yml` workflow and enter `MIGRATE` as confirmation. It uses Neon's direct connection and checks for pending migrations.
+3. If needed, the equivalent local command uses Neon's direct connection:
 
    ```bash
    flight_monitor_direct_url="$(sed -n 's/^DATABASE_URL_UNPOOLED=//p' .env | head -n 1)"
    DATABASE_URL="$flight_monitor_direct_url" php artisan migrate --force
    ```
 
-3. Add the secrets used by `.github/workflows/monitor-flights.yml`, plus `DATABASE_URL_UNPOOLED` for the weekly backup.
-4. Deploy and confirm login, the dashboard and a flight page before enabling new collections.
+4. Add the secrets used by `.github/workflows/monitor-flights.yml`, plus `DATABASE_URL_UNPOOLED` for the weekly backup and migration workflow.
+5. Deploy and confirm `/health`, login, the dashboard and a flight page before enabling new collections.
 
 `.github/workflows/backup-database.yml` creates a weekly backup as a private artifact with short retention. Download and keep important copies somewhere safe.
 

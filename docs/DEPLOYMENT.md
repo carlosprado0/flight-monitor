@@ -40,7 +40,7 @@ O banco da produção e os tokens nunca devem ser configurados no arquivo versio
 
 1. Crie o projeto e a branch de produção no Neon.
 2. Importe o repositório privado na Vercel e configure as variáveis de Production antes do primeiro deploy.
-3. Faça o deploy e valide `https://seu-dominio/up`.
+3. Faça o deploy e valide `https://seu-dominio/up` e `https://seu-dominio/health`.
 4. Aplique migrations usando a conexão direta do Neon:
 
    ```bash
@@ -52,16 +52,29 @@ O banco da produção e os tokens nunca devem ser configurados no arquivo versio
 6. Configure os Secrets/Variables no GitHub e dispare o workflow manualmente com consultas reais desabilitadas para validar a infraestrutura.
 7. Valide Telegram com uma mensagem de teste e somente então habilite consultas reais.
 
-## Deploys posteriores
+## Deploys posteriores e migrations
 
-Quando uma alteração incluir migration:
+Para aplicar migrations em produção, use o workflow **Migrate production database** no GitHub Actions e informe `MIGRATE` no campo de confirmação. Ele usa `DATABASE_URL_UNPOOLED`, executa `php artisan migrate --force` e falha se ainda houver migration pendente.
 
-1. Faça o deploy do código.
-2. Execute a migration no Neon usando a conexão direta, como no passo anterior.
-3. Recarregue Dashboard, `/searches` e `/flights` para confirmar que não há `500` por coluna ausente.
-4. Só então aguarde ou dispare a próxima coleta.
+Quando uma alteração incluir migration e código que depende dela, use duas entregas compatíveis:
 
-O código e o schema devem caminhar juntos. Se a Vercel publicar código que consulta uma coluna nova antes da migration, a página correspondente retornará `500` até a migration ser aplicada.
+1. Publique primeiro uma migration aditiva e compatível com o código antigo.
+2. Execute o workflow de migration em produção.
+3. Publique o código que passa a usar a nova coluna ou tabela.
+4. Confirme `/health`, Dashboard, `/searches` e `/flights`.
+
+Evite alterações destrutivas na mesma entrega, como remover coluna, tabela ou dado ainda usado por uma revisão anterior.
+
+## Rollback
+
+Se a nova revisão apresentar erro:
+
+1. Faça rollback da Vercel para a última implantação saudável.
+2. Consulte `/health`, os logs da Vercel e o último workflow para identificar se o problema é aplicação, schema ou variável.
+3. Prefira uma migration corretiva para schema já aplicado.
+4. Execute `migrate:rollback` em produção apenas se a migration for comprovadamente reversível e nenhuma migration posterior depender dela.
+
+Não reverta banco de forma automática durante incidentes: preservar dados é mais importante do que restaurar a versão do código rapidamente.
 
 ## Rotina de verificação
 

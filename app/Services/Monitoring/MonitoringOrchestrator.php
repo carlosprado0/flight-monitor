@@ -13,13 +13,14 @@ use App\Services\Flights\BrazilianCurrencyConverter;
 use App\Services\Flights\FakeFlightProvider;
 use App\Services\Notifications\PriceAlertEvaluator;
 use App\Services\Notifications\TelegramNotifier;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 final class MonitoringOrchestrator
 {
-    private array $metrics = ['offers_saved' => 0, 'failed_searches' => 0, 'skipped_by_limit' => 0];
+    private array $metrics = ['offers_saved' => 0, 'failed_searches' => 0, 'no_fares' => 0, 'skipped_by_limit' => 0];
 
-    public function __construct(private PriceAlertEvaluator $alerts, private BrazilianCurrencyConverter $currency, private ApiUsageLimiter $limiter, private TelegramNotifier $telegram) {}
+    public function __construct(private PriceAlertEvaluator $alerts, private BrazilianCurrencyConverter $currency, private ApiUsageLimiter $limiter, private TelegramNotifier $telegram, private FailureClassifier $failures) {}
 
     public function metrics(): array
     {
@@ -28,16 +29,22 @@ final class MonitoringOrchestrator
 
     public function run(MonitoringRun $run, FlightProviderInterface $provider): int
     {
-        $this->metrics = ['offers_saved' => 0, 'failed_searches' => 0, 'skipped_by_limit' => 0];
+        $this->metrics = ['offers_saved' => 0, 'failed_searches' => 0, 'no_fares' => 0, 'skipped_by_limit' => 0];
         FlightSearch::query()->with('origins')->where('is_active', true)->whereNull('archived_at')->each(function (FlightSearch $search) use ($run, $provider) {
+            $searchStartedAt = microtime(true);
+            $originIata = null;
             try {
                 foreach ($search->origins as $origin) {
+                    $originIata = $origin->origin_iata;
+                    $originStartedAt = microtime(true);
                     if (! $provider instanceof FakeFlightProvider && $this->limiter->reachedSearchLimit($search)) {
                         $this->metrics['skipped_by_limit']++;
+                        Log::info('flight_monitor.origin.skipped', ['monitoring_run_id' => $run->id, 'flight_search_id' => $search->id, 'origin_iata' => $originIata, 'provider' => $provider instanceof FakeFlightProvider ? 'fake' : 'ignav', 'reason' => 'search_request_limit']);
 
                         break;
                     }
-                    foreach ($provider->search($search, $origin->origin_iata) as $offer) {
+                    $savedForOrigin = 0;
+                    foreach ($provider->search($search, $originIata) as $offer) {
                         $airlines = collect($offer->segments)->map(fn (array $segment) => strtoupper((string) ($segment['airline_code'] ?? $segment['carrier_code'] ?? $segment['carrier'] ?? $segment['airline'] ?? '')))->filter()->unique()->values()->all();
                         $itinerary = FlightItinerary::updateOrCreate(['provider' => $provider instanceof FakeFlightProvider ? 'fake' : 'ignav', 'fingerprint' => hash('sha256', $offer->origin.$offer->destination.$offer->departureAt->format(DATE_ATOM).$offer->providerId)], ['provider_itinerary_id' => $offer->providerId, 'trip_type' => $search->trip_type, 'origin_iata' => $offer->origin, 'destination_iata' => $offer->destination, 'departure_at' => $offer->departureAt, 'arrival_at' => $offer->arrivalAt, 'stops' => $offer->stops, 'duration_minutes' => $offer->durationMinutes, 'airline_codes' => $airlines, 'segments' => $offer->segments, 'baggage' => $offer->baggage, 'booking_url' => $offer->bookingUrl, 'last_seen_at' => now()]);
                         $result = FlightSearchResult::firstOrCreate(['flight_search_id' => $search->id, 'flight_itinerary_id' => $itinerary->id], ['last_seen_at' => now(), 'share_token' => (string) Str::uuid()]);
@@ -48,17 +55,30 @@ final class MonitoringOrchestrator
                             $this->alerts->evaluate($search, $itinerary, $result, $observation);
                         }
                         $this->metrics['offers_saved']++;
+                        $savedForOrigin++;
                     }
+                    Log::info('flight_monitor.origin.completed', ['monitoring_run_id' => $run->id, 'flight_search_id' => $search->id, 'origin_iata' => $originIata, 'provider' => $provider instanceof FakeFlightProvider ? 'fake' : 'ignav', 'offers_saved' => $savedForOrigin, 'duration_ms' => (int) ((microtime(true) - $originStartedAt) * 1000)]);
                 }
                 if ($search->consecutive_failures > 0) {
                     $search->update(['consecutive_failures' => 0]);
                 }
+                Log::info('flight_monitor.search.completed', ['monitoring_run_id' => $run->id, 'flight_search_id' => $search->id, 'provider' => $provider instanceof FakeFlightProvider ? 'fake' : 'ignav', 'duration_ms' => (int) ((microtime(true) - $searchStartedAt) * 1000)]);
             } catch (\Throwable $exception) {
-                if ($this->isGlobalProviderFailure($exception)) {
+                $failure = $this->failures->classify($exception);
+                Log::warning('flight_monitor.search.failed', ['monitoring_run_id' => $run->id, 'flight_search_id' => $search->id, 'origin_iata' => $originIata, 'provider' => $provider instanceof FakeFlightProvider ? 'fake' : 'ignav', 'failure_code' => $failure['code'], 'duration_ms' => (int) ((microtime(true) - $searchStartedAt) * 1000), 'message' => str($exception->getMessage())->limit(300)]);
+                if ($failure['global']) {
                     throw $exception;
                 }
-                if (str_contains($exception->getMessage(), 'Limite diário desta pesquisa')) {
+                if ($failure['code'] === 'search_request_limit') {
                     $this->metrics['skipped_by_limit']++;
+
+                    return;
+                }
+                if ($failure['code'] === 'no_fares') {
+                    $this->metrics['no_fares']++;
+                    if ($search->consecutive_failures > 0) {
+                        $search->update(['consecutive_failures' => 0]);
+                    }
 
                     return;
                 }
@@ -77,12 +97,5 @@ final class MonitoringOrchestrator
         });
 
         return $this->metrics['offers_saved'];
-    }
-
-    private function isGlobalProviderFailure(\Throwable $exception): bool
-    {
-        return str_contains($exception->getMessage(), 'Teto diário Ignav')
-            || str_contains($exception->getMessage(), 'Orçamento Ignav')
-            || str_contains($exception->getMessage(), 'Consultas reais Ignav');
     }
 }

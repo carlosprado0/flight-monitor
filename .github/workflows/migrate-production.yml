@@ -1,0 +1,28 @@
+name: Migrate production database
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Digite MIGRATE para aplicar migrations na produção'
+        required: true
+        type: string
+permissions: {contents: read}
+concurrency: {group: flight-monitor-production, cancel-in-progress: false}
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      APP_ENV: production
+      APP_DEBUG: 'false'
+      APP_KEY: ${{ secrets.APP_KEY }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL_UNPOOLED }}
+    steps:
+      - run: test "${{ inputs.confirm }}" = MIGRATE
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: {php-version: '8.3', extensions: pdo_pgsql}
+      - run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+      - run: test -n "$APP_KEY" -a -n "$DATABASE_URL"
+      - run: php artisan migrate --force
+      - run: php artisan migrations:check

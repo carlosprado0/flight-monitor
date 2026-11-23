@@ -7,6 +7,7 @@ use App\Models\FlightPriceObservation;
 use App\Models\FlightSearch;
 use App\Models\MonitoringRun;
 use App\Models\ProviderApiUsage;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 
 final class DashboardController extends Controller
@@ -15,22 +16,23 @@ final class DashboardController extends Controller
     {
         $userId = request()->user()->id;
 
-        $usageBySearch = ProviderApiUsage::query()
+        $hasUsageContext = Schema::hasColumns('provider_api_usages', ['flight_search_id', 'origin_iata']);
+        $usageBySearch = $hasUsageContext ? ProviderApiUsage::query()
             ->with('search:id,name')
             ->whereDate('requested_at', today())
             ->whereHas('search', fn ($query) => $query->where('user_id', $userId))
             ->selectRaw('flight_search_id, origin_iata, sum(reserved_units) as requests')
             ->groupBy('flight_search_id', 'origin_iata')
             ->orderByDesc('requests')
-            ->get();
+            ->get() : collect();
 
-        $usageByDay = ProviderApiUsage::query()
+        $usageByDay = $hasUsageContext ? ProviderApiUsage::query()
             ->whereDate('requested_at', '>=', today()->subDays(6))
             ->whereHas('search', fn ($query) => $query->where('user_id', $userId))
             ->selectRaw('date(requested_at) as day, sum(reserved_units) as requests')
             ->groupBy('day')
             ->orderBy('day')
-            ->get();
+            ->get() : collect();
 
         return Inertia::render('Dashboard', [
             'searches' => FlightSearch::where('user_id', $userId)->where('is_active', true)->count(),
@@ -45,6 +47,7 @@ final class DashboardController extends Controller
             'budget' => ApiBudget::latest('effective_date')->first(),
             'usageBySearch' => $usageBySearch,
             'usageByDay' => $usageByDay,
+            'usageContextReady' => $hasUsageContext,
         ]);
     }
 

@@ -2,7 +2,7 @@
 import { Link } from '@inertiajs/vue3'
 import AppLayout from '../Components/AppLayout.vue'
 
-defineProps({ searches: Number, lastRun: Object, offers: Array, budget: Object, usageBySearch: Array, usageByDay: Array })
+defineProps({ searches: Number, lastRun: Object, offers: Array, budget: Object, usageBySearch: Array, usageByDay: Array, usageContextReady: Boolean })
 const dateTime = value => value ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : 'Ainda não executada'
 const money = value => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value)
 </script>
@@ -27,7 +27,7 @@ const money = value => new Intl.NumberFormat('pt-BR', { style: 'currency', curre
     </section>
 
     <section class="mt-8 grid gap-6 xl:grid-cols-2">
-      <article class="panel overflow-hidden"><div class="border-b border-slate-100 px-5 py-5"><p class="eyebrow">Consumo de hoje</p><h2 class="mt-1 text-lg font-bold">Por pesquisa e origem</h2></div><div v-if="!usageBySearch.length" class="px-5 py-10 text-sm text-slate-500">Nenhuma chamada vinculada às suas pesquisas hoje.</div><div v-else class="divide-y divide-slate-100"><div v-for="usage in usageBySearch" :key="`${usage.flight_search_id}-${usage.origin_iata}`" class="flex items-center justify-between px-5 py-4"><div><b>{{ usage.search?.name || 'Pesquisa removida' }}</b><p class="mt-1 text-sm text-slate-500">Origem: {{ usage.origin_iata || 'não registrada' }}</p></div><strong>{{ usage.requests }} chamada(s)</strong></div></div></article>
+      <article class="panel overflow-hidden"><div class="border-b border-slate-100 px-5 py-5"><p class="eyebrow">Consumo de hoje</p><h2 class="mt-1 text-lg font-bold">Por pesquisa e origem</h2></div><div v-if="!usageContextReady" class="px-5 py-10 text-sm text-amber-700">Aplique as migrations pendentes para habilitar esta auditoria.</div><div v-else-if="!usageBySearch.length" class="px-5 py-10 text-sm text-slate-500">Nenhuma chamada vinculada às suas pesquisas hoje.</div><div v-else class="divide-y divide-slate-100"><div v-for="usage in usageBySearch" :key="`${usage.flight_search_id}-${usage.origin_iata}`" class="flex items-center justify-between px-5 py-4"><div><b>{{ usage.search?.name || 'Pesquisa removida' }}</b><p class="mt-1 text-sm text-slate-500">Origem: {{ usage.origin_iata || 'não registrada' }}</p></div><strong>{{ usage.requests }} chamada(s)</strong></div></div></article>
       <article class="panel overflow-hidden"><div class="border-b border-slate-100 px-5 py-5"><p class="eyebrow">Últimos 7 dias</p><h2 class="mt-1 text-lg font-bold">Consumo diário</h2></div><div v-if="!usageByDay.length" class="px-5 py-10 text-sm text-slate-500">Ainda não há consumo atribuído no período.</div><div v-else class="divide-y divide-slate-100"><div v-for="usage in usageByDay" :key="usage.day" class="flex justify-between px-5 py-4"><span>{{ new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' }).format(new Date(`${usage.day}T12:00:00`)) }}</span><strong>{{ usage.requests }} chamada(s)</strong></div></div></article>
     </section>
   </AppLayout>
