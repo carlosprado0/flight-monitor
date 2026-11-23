@@ -61,4 +61,39 @@ final class ApiUsageLimiter
             'units_reconciled' => 1,
         ]);
     }
+
+    /**
+     * Finaliza reservas que ficaram pendentes após um processo interrompido.
+     *
+     * Sem uma confirmação de estorno pelo provedor, a política é conservadora:
+     * uma chamada iniciada é considerada potencialmente faturável. Isso impede
+     * que uma queda de processo libere cota que possa ter sido consumida.
+     */
+    public function reconcileInterrupted(int $olderThanMinutes = 30): int
+    {
+        $cutoff = now()->subMinutes(max(1, $olderThanMinutes));
+
+        return DB::transaction(function () use ($cutoff) {
+            $usages = ProviderApiUsage::query()
+                ->whereNull('success_status')
+                ->where('requested_at', '<=', $cutoff)
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($usages as $usage) {
+                $usage->update([
+                    'success_status' => false,
+                    'billable_assumed' => true,
+                    'units_reconciled' => 1,
+                ]);
+
+                ApiBudget::query()
+                    ->where('provider', $usage->provider)
+                    ->where('effective_date', $usage->requested_at->toDateString())
+                    ->increment('requests_consumed', $usage->reserved_units);
+            }
+
+            return $usages->count();
+        });
+    }
 }

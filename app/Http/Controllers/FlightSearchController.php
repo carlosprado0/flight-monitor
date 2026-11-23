@@ -10,7 +10,9 @@ final class FlightSearchController extends Controller
 {
     public function index()
     {
-        return Inertia::render('Searches/Index', ['searches' => request()->user()->searches()->with('origins')->whereNull('archived_at')->latest()->paginate(15)]);
+        $archived = request()->boolean('archived');
+
+        return Inertia::render('Searches/Index', ['searches' => request()->user()->searches()->with('origins')->when($archived, fn ($query) => $query->whereNotNull('archived_at'), fn ($query) => $query->whereNull('archived_at'))->latest()->paginate(15)->withQueryString(), 'archived' => $archived]);
     }
 
     public function create()
@@ -76,6 +78,14 @@ final class FlightSearchController extends Controller
         $flightSearch->update(['is_active' => ! $flightSearch->is_active]);
 
         return back();
+    }
+
+    public function restore(FlightSearch $flightSearch)
+    {
+        $this->owned($flightSearch);
+        $flightSearch->update(['archived_at' => null, 'is_active' => true]);
+
+        return redirect()->route('searches.index');
     }
 
     private function owned(FlightSearch $search): void

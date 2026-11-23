@@ -7,9 +7,11 @@ use App\Http\Controllers\SettingsController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard');
+Route::get('/shared/flights/{token}', [FlightDataController::class, 'shared'])->whereUuid('token')->name('flights.shared');
 Route::middleware('auth')->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::patch('/searches/{flightSearch}/toggle', [FlightSearchController::class, 'toggle'])->name('searches.toggle');
+    Route::patch('/searches/{flightSearch}/restore', [FlightSearchController::class, 'restore'])->name('searches.restore');
     Route::resource('searches', FlightSearchController::class)->parameters(['searches' => 'flightSearch']);
     Route::get('/flights', [FlightDataController::class, 'flights'])->name('flights');
     Route::post('/flights/{result}/booking-links', [FlightDataController::class, 'bookingLinks'])->name('flights.booking-links');

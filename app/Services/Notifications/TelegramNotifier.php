@@ -4,6 +4,7 @@ namespace App\Services\Notifications;
 
 use App\Models\FlightItinerary;
 use App\Models\FlightPriceObservation;
+use App\Models\FlightSearchResult;
 use App\Models\MonitoringRun;
 use App\Models\NotificationLog;
 use App\Models\PriceAlert;
@@ -21,7 +22,8 @@ final class TelegramNotifier
             return;
         }
 
-        if ($this->send($this->formatter->priceAlert($alert, $itinerary))) {
+        $alert->loadMissing('observation.result');
+        if ($this->send($this->formatter->priceAlert($alert, $itinerary), $this->detailUrl($alert->observation?->result))) {
             $log->update(['status' => 'sent', 'sent_at' => now(), 'error_summary' => null]);
             $alert->update(['status' => 'sent']);
         } else {
@@ -40,7 +42,7 @@ final class TelegramNotifier
 
         $offers = FlightPriceObservation::with('result.itinerary')->where('monitoring_run_id', $run->id)->whereNotNull('total_price_brl')->orderBy('total_price_brl')->limit(10)->get();
         $text = $offers->isEmpty() ? $this->formatter->noOffers($run) : $this->formatter->digest($offers, $run);
-        if ($this->send($text)) {
+        if ($this->send($text, $this->detailUrl($offers->first()?->result))) {
             $log->update(['status' => 'sent', 'sent_at' => now(), 'error_summary' => null]);
         } else {
             $log->update(['status' => 'failed', 'error_summary' => 'Falha ao enviar o resumo pelo Telegram.']);
@@ -52,7 +54,7 @@ final class TelegramNotifier
         return $this->send($this->formatter->test());
     }
 
-    private function send(string $text): bool
+    private function send(string $text, ?string $detailUrl = null): bool
     {
         $token = config('flights.telegram.token');
         $chatId = config('flights.telegram.chat_id');
@@ -61,16 +63,29 @@ final class TelegramNotifier
         }
 
         try {
-            Http::timeout(10)->post("https://api.telegram.org/bot{$token}/sendMessage", [
+            $payload = [
                 'chat_id' => $chatId,
                 'text' => $text,
                 'parse_mode' => 'HTML',
                 'disable_web_page_preview' => true,
-            ])->throw();
+            ];
+            if ($detailUrl !== null) {
+                $payload['reply_markup'] = ['inline_keyboard' => [[['text' => 'Ver detalhes do voo', 'url' => $detailUrl]]]];
+            }
+            Http::timeout(10)->post("https://api.telegram.org/bot{$token}/sendMessage", $payload)->throw();
 
             return true;
         } catch (\Throwable) {
             return false;
         }
+    }
+
+    private function detailUrl(?FlightSearchResult $result): ?string
+    {
+        if (! $result || ! config('app.url')) {
+            return null;
+        }
+
+        return rtrim((string) config('app.url'), '/').'/shared/flights/'.$result->ensureShareToken();
     }
 }

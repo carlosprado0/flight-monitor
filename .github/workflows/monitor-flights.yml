@@ -28,4 +28,22 @@ jobs:
         with: {php-version: '8.3', extensions: pdo_pgsql}
       - run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
       - run: test -n "$APP_KEY" -a -n "$DATABASE_URL" -a -n "$IGNAV_API_KEY"
+      - run: php artisan flights:reconcile-budget
       - run: php artisan flights:monitor --provider=ignav --digest=auto
+  notify_failure:
+    needs: monitor
+    if: failure()
+    runs-on: ubuntu-latest
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - name: Alert owner about the failed schedule
+        run: |
+          if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+            curl --fail --silent --show-error \
+              -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+              --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+              --data-urlencode 'parse_mode=HTML' \
+              --data-urlencode 'text=⚠️ <b>Flight Monitor</b>%0AUma execução agendada falhou. Consulte os logs do GitHub Actions.'
+          fi

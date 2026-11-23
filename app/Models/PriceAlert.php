@@ -12,4 +12,9 @@ class PriceAlert extends Model
     protected $guarded = [];
 
     protected $casts = ['threshold_metadata' => 'array'];
+
+    public function observation()
+    {
+        return $this->belongsTo(FlightPriceObservation::class, 'observation_id');
+    }
 }
