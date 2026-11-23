@@ -1,34 +1,107 @@
 # Publicação em produção
 
+Este guia usa Vercel para a aplicação web, Neon para PostgreSQL e GitHub Actions para as coletas. Não registre valores de variáveis, tokens, URLs de banco ou IDs de chat neste documento, em commits ou nos logs.
+
 ## Arquitetura
 
-- Vercel hospeda a aplicação Laravel e os assets Vue.
-- Neon fornece o PostgreSQL persistente.
-- GitHub Actions executa as coletas agendadas; não dependa do processo web da Vercel para cron.
+- **Vercel:** aplicação Laravel, autenticação, páginas Inertia/Vue e assets compilados.
+- **Neon:** PostgreSQL persistente. A aplicação web usa conexão com pool; migrations usam a conexão direta.
+- **GitHub Actions:** coleta real às 06h, 12h e 18h de São Paulo; reconciliação antes de cada janela e alerta Telegram caso o workflow falhe.
+- **GitHub Actions:** backup semanal PostgreSQL, salvo como artefato privado de retenção curta.
 
-## Variáveis de produção
+Não dependa do processo web da Vercel para cron ou worker: Functions não são processos persistentes.
 
-Configure na Vercel as variáveis presentes em `.env.example`, com valores de produção. Em especial, defina `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL` com o domínio HTTPS final, `DATABASE_URL` do Neon (a URL com pool), `DB_SSLMODE=require`, `SESSION_DRIVER=database`, `CACHE_STORE=database` e `SESSION_SECURE_COOKIE=true`.
+## Variáveis da Vercel
 
-No GitHub, configure os Secrets e Variables usados em `.github/workflows/monitor-flights.yml`. Nunca envie arquivos `.env` ou valores de segredo para o repositório.
+Cadastre em **Production** os nomes de `.env.example` com valores adequados ao ambiente. Os campos essenciais são:
 
-## Ordem de ativação
+| Grupo | Requisitos |
+| --- | --- |
+| Aplicação | `APP_ENV=production`, `APP_DEBUG=false`, `APP_KEY` e `APP_URL` com domínio HTTPS público. |
+| Banco | `DATABASE_URL` com a URL **pooled** do Neon e `DB_EMULATE_PREPARES=true` para compatibilidade com o pooler. |
+| Sessão e cache | `SESSION_DRIVER=database`, `CACHE_STORE=database`, `SESSION_SECURE_COOKIE=true`. |
+| Provedor | `FLIGHT_PROVIDER`, `IGNAV_API_KEY`, `IGNAV_ENABLE_REAL_REQUESTS`, `IGNAV_MAX_REQUESTS_PER_DAY` e `IGNAV_REMAINING_FREE_REQUESTS`. |
+| Telegram | `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID`. |
+| Fila | Mantenha `QUEUE_CONNECTION=sync` na Vercel. |
 
-1. Crie o banco PostgreSQL no Neon e copie apenas a URL de conexão para os ambientes autorizados.
+Marque chaves, tokens, URLs de banco e identificadores privados como **Secret**. Valores operacionais não secretos, como limites e flags, podem ser **Plain Text**.
+
+## Variáveis e Secrets do GitHub
+
+O workflow `.github/workflows/monitor-flights.yml` lê os Secrets e Variables definidos nele. Em resumo:
+
+- Secrets: `APP_KEY`, `DATABASE_URL`, `IGNAV_API_KEY`, `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID`.
+- Variables: `IGNAV_ENABLE_REAL_REQUESTS`, `IGNAV_MAX_REQUESTS_PER_DAY` e `IGNAV_REMAINING_FREE_REQUESTS`.
+- Backup: adicione `DATABASE_URL_UNPOOLED` como Secret para `.github/workflows/backup-database.yml`.
+
+O banco da produção e os tokens nunca devem ser configurados no arquivo versionado `.env.example`.
+
+## Primeira publicação
+
+1. Crie o projeto e a branch de produção no Neon.
 2. Importe o repositório privado na Vercel e configure as variáveis de Production antes do primeiro deploy.
-3. Faça o primeiro deploy e valide `/up`, login e criação de pesquisa.
-4. Execute uma única vez `php artisan migrate --force` com `DATABASE_URL` temporariamente apontando para `DATABASE_URL_UNPOOLED` do Neon. A URL sem pool é a apropriada para migrations; a Vercel usa a URL com pool no tráfego web.
-5. Configure os Secrets/Variables do GitHub Actions e dispare manualmente o workflow sem habilitar consultas reais, para validar a conexão.
-6. Habilite as consultas reais somente após conferir orçamento, Telegram e a URL pública.
+3. Faça o deploy e valide `https://seu-dominio/up`.
+4. Aplique migrations usando a conexão direta do Neon:
 
-## Verificação após deploy
+   ```bash
+   flight_monitor_direct_url="$(sed -n 's/^DATABASE_URL_UNPOOLED=//p' .env | head -n 1)"
+   DATABASE_URL="$flight_monitor_direct_url" php artisan migrate --force
+   ```
 
-- Acesse o domínio HTTPS e confirme que não há tela de debug.
-- Faça login e crie/edite/arquive uma pesquisa.
-- Consulte uma opção de reserva de um voo Ignav, conscientemente consumindo uma chamada.
-- Execute `telegram:test --confirm` pelo ambiente de produção apenas uma vez.
-- Confira uma execução do workflow e seus logs no GitHub.
+5. Faça login no domínio de produção e valide Dashboard, pesquisas e página de voos.
+6. Configure os Secrets/Variables no GitHub e dispare o workflow manualmente com consultas reais desabilitadas para validar a infraestrutura.
+7. Valide Telegram com uma mensagem de teste e somente então habilite consultas reais.
+
+## Deploys posteriores
+
+Quando uma alteração incluir migration:
+
+1. Faça o deploy do código.
+2. Execute a migration no Neon usando a conexão direta, como no passo anterior.
+3. Recarregue Dashboard, `/searches` e `/flights` para confirmar que não há `500` por coluna ausente.
+4. Só então aguarde ou dispare a próxima coleta.
+
+O código e o schema devem caminhar juntos. Se a Vercel publicar código que consulta uma coluna nova antes da migration, a página correspondente retornará `500` até a migration ser aplicada.
+
+## Rotina de verificação
+
+Após cada publicação relevante:
+
+- Confirme login, criação/edição/pausa/arquivamento de uma pesquisa.
+- Abra Dashboard e Monitoramento; confira orçamento e métricas da última execução.
+- Abra um voo e valide histórico, gráfico, link de reserva e criação/revogação de link público.
+- Execute `php artisan telegram:test --confirm` apenas quando precisar validar uma mudança no Telegram.
+- Confira o último workflow de monitoramento no GitHub Actions.
+- Confira periodicamente o artefato do workflow de backup e armazene cópias importantes em local seguro.
+
+## Coletas, orçamento e falhas
+
+As coletas acontecem em 06h, 12h e 18h em `America/Sao_Paulo` — 09h, 15h e 21h UTC no GitHub Actions. O resumo automático é enviado na janela das 06h.
+
+Cada chamada Ignav é reservada antes da requisição. Pesquisas podem ter limite diário próprio; ao atingi-lo, a rota é pulada sem ser pausada. Chamadas interrompidas são reconciliadas de forma conservadora e continuam contabilizadas como potencialmente cobradas.
+
+Uma pesquisa que falha repetidamente é pausada conforme `FLIGHT_FAILURE_PAUSE_THRESHOLD`, e o Telegram é notificado. Falha de credencial ou orçamento global encerra a execução do workflow e também gera alerta operacional.
+
+## Fila opcional
+
+O projeto suporta fila com banco via `QUEUE_CONNECTION=database`, tabelas `jobs` e `failed_jobs` e o comando `flights:monitor --queued`. Ative isso somente onde exista worker persistente:
+
+```bash
+php artisan queue:work --tries=2 --timeout=840
+```
+
+Não ative esse driver apenas na Vercel ou no GitHub Actions: sem worker, Jobs ficarão pendentes. Mantenha `sync` nesses ambientes até usar um serviço de worker dedicado.
+
+## Diagnóstico rápido
+
+| Sintoma | Verificação inicial |
+| --- | --- |
+| Tela `500` após deploy | Confira logs da Vercel e aplique migrations pendentes no Neon. |
+| Login retorna `500` | Confirme `DATABASE_URL` pooled e `DB_EMULATE_PREPARES=true`. |
+| Coleta não acontece | Confira o workflow no GitHub Actions, as Variables da Ignav e o teto diário. |
+| Bot não envia mensagem | Confira as variáveis Telegram e se o usuário já iniciou conversa com o bot. |
+| Job fica pendente | Confirme `QUEUE_CONNECTION=database` e worker persistente em execução. |
 
 ## Arquivos de deploy
 
-`Dockerfile`, `Caddyfile` e `vercel.json` usam o runtime de container da Vercel com FrankenPHP. A imagem constrói os assets Vue, instala somente dependências PHP de produção e recebe todas as variáveis no runtime. Não execute `php artisan optimize` durante o build: o cache de configuração congelaria os valores de ambiente.
+`Dockerfile`, `Caddyfile` e `vercel.json` definem o runtime de container da Vercel com FrankenPHP. A imagem compila assets Vue e instala dependências PHP de produção. Não execute `php artisan optimize` durante o build: o cache de configuração pode congelar variáveis de ambiente.
