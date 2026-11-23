@@ -20,6 +20,7 @@ jobs:
       IGNAV_ENABLE_REAL_REQUESTS: ${{ vars.IGNAV_ENABLE_REAL_REQUESTS }}
       IGNAV_MAX_REQUESTS_PER_DAY: ${{ vars.IGNAV_MAX_REQUESTS_PER_DAY }}
       IGNAV_REMAINING_FREE_REQUESTS: ${{ vars.IGNAV_REMAINING_FREE_REQUESTS }}
+      FLIGHT_PRICE_DETAIL_RETENTION_DAYS: ${{ vars.FLIGHT_PRICE_DETAIL_RETENTION_DAYS || '180' }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
     steps:
@@ -29,6 +30,8 @@ jobs:
       - run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
       - run: test -n "$APP_KEY" -a -n "$DATABASE_URL" -a -n "$IGNAV_API_KEY"
       - run: php artisan flights:reconcile-budget
+      - run: php artisan flights:retain-history
+      - run: php artisan telegram:retry-failed
       - run: php artisan flights:monitor --provider=ignav --digest=auto
   notify_failure:
     needs: monitor

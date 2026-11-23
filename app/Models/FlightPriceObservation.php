@@ -17,4 +17,9 @@ class FlightPriceObservation extends Model
     {
         return $this->belongsTo(FlightSearchResult::class, 'flight_search_result_id');
     }
+
+    public function alerts()
+    {
+        return $this->hasMany(PriceAlert::class, 'observation_id');
+    }
 }

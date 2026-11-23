@@ -5,6 +5,7 @@ namespace App\Services\Budget;
 use App\Models\ApiBudget;
 use App\Models\FlightSearch;
 use App\Models\ProviderApiUsage;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -59,6 +60,28 @@ final class ApiUsageLimiter
             ->where('flight_search_id', $search->id)
             ->whereDate('requested_at', today())
             ->sum('reserved_units') >= $search->daily_request_limit;
+    }
+
+    public function availableToday(string $provider = 'ignav'): int
+    {
+        $allowance = min((int) config('flights.ignav.daily_limit'), (int) config('flights.ignav.remaining_free'));
+        $reserved = (int) ApiBudget::query()->where(['provider' => $provider, 'effective_date' => today()])->value('requests_reserved');
+
+        return max(0, $allowance - $reserved);
+    }
+
+    public function recordProviderConsumption(int $consumed, Carbon $date, string $provider = 'ignav'): void
+    {
+        if ($consumed < 0) {
+            throw new RuntimeException('O consumo informado não pode ser negativo.');
+        }
+
+        $allowance = min((int) config('flights.ignav.daily_limit'), (int) config('flights.ignav.remaining_free'));
+        ApiBudget::query()->updateOrCreate(['provider' => $provider, 'effective_date' => $date->toDateString()], [
+            'configured_allowance' => $allowance,
+            'provider_reported_consumed' => $consumed,
+            'provider_reported_at' => now(),
+        ]);
     }
 
     public function consume(ProviderApiUsage $usage, ?int $httpStatus = null): void

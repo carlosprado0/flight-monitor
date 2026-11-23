@@ -16,34 +16,34 @@ Antes de adotar qualquer melhoria, verificar se ela funciona com o plano gratuit
 - [x] Adicionar lock compartilhado para impedir coletas concorrentes.
 - [x] Documentar rollback seguro por redeploy e migrations corretivas.
 
-## Prioridade 2 — Dados, cota e qualidade das tarifas
+## Prioridade 2 — Dados, cota e qualidade das tarifas — concluída
 
-- Priorizar a cota Ignav: rotas com preço-alvo próximo, viagem mais próxima ou menor preço histórico recente devem ser consultadas primeiro.
-- Exibir consumo previsto antes de uma coleta, considerando pesquisas, origens e modo de datas.
-- Se a Ignav disponibilizar o dado, reconciliar consumo local com consumo/custo real informado pelo provedor.
-- Refinar o fingerprint do itinerário para considerar ida, volta, companhia, horários e escalas de maneira estável.
-- Exibir qualidade do dado: tarifa estimada ou confirmada, moeda original, taxa PTAX, fonte e horário da cotação.
-- Criar retenção de histórico: manter observações detalhadas por período definido e consolidar dados antigos por dia, preservando menor preço, maior preço e média.
-- Permitir selecionar uma estratégia de coleta por pesquisa: econômica, padrão ou prioridade, sempre respeitando o teto global.
+- [x] Priorizar a cota Ignav por estratégia escolhida, proximidade ao preço-alvo, data da viagem e menor preço histórico.
+- [x] Exibir no Dashboard a previsão de chamadas por origem e modo de datas antes da coleta.
+- [x] Registrar o consumo informado pelo painel do provedor com `flights:reconcile-provider-usage`; a Ignav não expõe endpoint público de uso da conta.
+- [x] Refinar o fingerprint estável com segmentos de ida/volta, companhia, horários, aeroportos e número do voo.
+- [x] Exibir estimativa/confirmação, moeda original, taxa/fonte/horário da conversão e fonte da tarifa no detalhe.
+- [x] Reter detalhes por período configurável e consolidar dados antigos por dia (menor, maior e média), preservando observações vinculadas a alertas.
+- [x] Permitir estratégia econômica, padrão ou prioridade por pesquisa, sempre sob o teto global.
 
-## Prioridade 3 — Interface e decisão de compra
+## Prioridade 3 — Interface e decisão de compra — concluída
 
-- Mostrar indicador de decisão: preço atual, menor preço histórico, média recente e distância até o preço-alvo.
-- Melhorar o Dashboard com pesquisas pausadas, cota restante, última coleta bem-sucedida, rotas mais baratas/caras e alertas do dia.
-- Permitir ordenar voos por preço atual, menor histórico, duração, horário e quantidade de escalas.
-- Exibir com mais clareza ida/volta, companhia, duração total, aeroportos de conexão e bagagem quando a Ignav fornecer os dados.
-- Melhorar estados vazios: explicar se ainda não houve coleta, se não há tarifa, se a pesquisa está pausada ou se o limite diário foi atingido.
-- Permitir escolher preferências adicionais por rota: horário, companhia, OTA e tipo de tarifa quando os dados existirem.
-- Tornar o detalhe público mais enxuto e sem nomes internos de pesquisas; permitir opcionalmente definir validade para um link compartilhado.
+- [x] Mostrar indicador de decisão: preço atual, menor preço histórico, média recente e distância até o preço-alvo.
+- [x] Melhorar o Dashboard com pesquisas pausadas, cota restante, última coleta bem-sucedida, rotas mais baratas/caras e alertas do dia.
+- [x] Permitir ordenar voos por preço atual, menor histórico, duração, horário e quantidade de escalas.
+- [x] Exibir com mais clareza ida/volta, companhia, duração total, aeroportos de conexão e bagagem quando a Ignav fornecer os dados.
+- [x] Melhorar estados vazios: explicar se ainda não houve coleta, se não há tarifa, se a pesquisa está pausada ou se o limite diário foi atingido.
+- [x] Permitir escolher preferências adicionais por rota: horário, companhia, OTA e tipo de tarifa quando os dados existirem.
+- [x] Tornar o detalhe público mais enxuto e sem nomes internos de pesquisas; permitir opcionalmente definir validade para um link compartilhado.
 
-## Prioridade 4 — Telegram e alertas
+## Prioridade 4 — Telegram e alertas — concluída
 
-- Permitir preferências de notificação por pesquisa: apenas preço-alvo, apenas queda, resumo diário ou silencioso.
-- Enriquecer alertas com contexto: menor preço desde o início, variação contra média recente e dias até a viagem.
-- Reduzir alertas pouco relevantes: exigir que uma queda também seja competitiva em relação ao histórico antes de notificar.
-- Incluir no alerta o motivo de uma pesquisa estar pausada e uma orientação de reativação.
-- Adicionar comandos simples ao bot, somente se a coleta estiver estável: `/status`, `/pesquisas`, `/pausar` e `/retomar`.
-- Registrar falhas de envio do Telegram com retry controlado, sem duplicar mensagens já entregues.
+- [x] Permitir preferências de notificação por pesquisa: apenas preço-alvo, apenas queda, resumo diário ou silencioso.
+- [x] Enriquecer alertas com contexto: menor preço desde o início, variação contra média recente e dias até a viagem.
+- [x] Reduzir alertas pouco relevantes: exigir que uma queda também seja competitiva em relação ao histórico antes de notificar.
+- [x] Incluir no alerta o motivo de uma pesquisa estar pausada e uma orientação de reativação.
+- [x] Adicionar comandos simples ao bot: `/status`, `/pesquisas`, `/pausar` e `/retomar`.
+- [x] Registrar falhas de envio do Telegram com retry controlado, sem duplicar mensagens já entregues.
 
 ## Prioridade 5 — Testes e segurança
 

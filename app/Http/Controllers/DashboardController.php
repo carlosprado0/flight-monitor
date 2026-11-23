@@ -6,13 +6,16 @@ use App\Models\ApiBudget;
 use App\Models\FlightPriceObservation;
 use App\Models\FlightSearch;
 use App\Models\MonitoringRun;
+use App\Models\PriceAlert;
 use App\Models\ProviderApiUsage;
+use App\Services\Budget\ApiUsageLimiter;
+use App\Services\Monitoring\CollectionPlanner;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 
 final class DashboardController extends Controller
 {
-    public function __invoke()
+    public function __invoke(CollectionPlanner $planner, ApiUsageLimiter $limiter)
     {
         $userId = request()->user()->id;
 
@@ -36,7 +39,7 @@ final class DashboardController extends Controller
 
         return Inertia::render('Dashboard', [
             'searches' => FlightSearch::where('user_id', $userId)->where('is_active', true)->count(),
-            'lastRun' => MonitoringRun::latest('started_at')->first(),
+            'lastRun' => MonitoringRun::where('status', 'completed')->latest('completed_at')->first(),
             'offers' => FlightPriceObservation::with('result.itinerary')
                 ->whereHas('result.search', fn ($query) => $query->where('user_id', $userId))
                 ->where('is_confirmed', true)
@@ -44,10 +47,20 @@ final class DashboardController extends Controller
                 ->orderBy('total_price_brl')
                 ->limit(10)
                 ->get(),
+            'mostExpensiveOffers' => FlightPriceObservation::with('result.itinerary')
+                ->whereHas('result.search', fn ($query) => $query->where('user_id', $userId))
+                ->where('is_confirmed', true)
+                ->whereNotNull('total_price_brl')
+                ->orderByDesc('total_price_brl')
+                ->limit(5)
+                ->get(),
             'budget' => ApiBudget::latest('effective_date')->first(),
             'usageBySearch' => $usageBySearch,
             'usageByDay' => $usageByDay,
             'usageContextReady' => $hasUsageContext,
+            'collectionPlan' => $planner->preview($limiter),
+            'pausedSearches' => FlightSearch::where('user_id', $userId)->where('is_active', false)->whereNull('archived_at')->get(['id', 'name', 'consecutive_failures']),
+            'alertsToday' => PriceAlert::whereHas('observation.result.search', fn ($query) => $query->where('user_id', $userId))->whereDate('created_at', today())->count(),
         ]);
     }
 

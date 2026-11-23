@@ -20,6 +20,7 @@ final class FlightDataController extends Controller
             'airline' => ['nullable', 'string', 'max:10'],
             'departure_from' => ['nullable', 'date_format:H:i'],
             'departure_to' => ['nullable', 'date_format:H:i', 'after:departure_from'],
+            'sort' => ['nullable', 'in:current_price,lowest_price,duration,departure,stops'],
         ]);
         $itineraries = fn ($query) => $query
             ->when($filters['origin'] ?? null, fn ($builder, $origin) => $builder->where('origin_iata', strtoupper($origin)))
@@ -35,8 +36,19 @@ final class FlightDataController extends Controller
             ->when($filters['departure_from'] ?? null, fn ($query, $time) => $query->whereHas('itinerary', fn ($builder) => $builder->whereTime('departure_at', '>=', $time)))
             ->when($filters['departure_to'] ?? null, fn ($query, $time) => $query->whereHas('itinerary', fn ($builder) => $builder->whereTime('departure_at', '<=', $time)));
 
+        $lowestPrice = '(select min(total_price_brl) from flight_price_observations where flight_search_result_id = flight_search_results.id)';
+        $itineraryField = fn (string $field) => "(select {$field} from flight_itineraries where flight_itineraries.id = flight_search_results.flight_itinerary_id)";
+        $sort = $filters['sort'] ?? 'current_price';
+        match ($sort) {
+            'lowest_price' => $results->orderByRaw("{$lowestPrice} asc nulls last"),
+            'duration' => $results->orderByRaw($itineraryField('duration_minutes').' asc nulls last'),
+            'departure' => $results->orderByRaw($itineraryField('departure_at').' asc'),
+            'stops' => $results->orderByRaw($itineraryField('stops').' asc'),
+            default => $results->orderByRaw("{$latestPrice} asc nulls last"),
+        };
+
         return Inertia::render('Flights', [
-            'results' => $results->latest('last_seen_at')->paginate(20)->withQueryString(),
+            'results' => $results->paginate(20)->withQueryString(),
             'filters' => [
                 'origin' => strtoupper($filters['origin'] ?? ''),
                 'destination' => strtoupper($filters['destination'] ?? ''),
@@ -46,6 +58,7 @@ final class FlightDataController extends Controller
                 'airline' => strtoupper($filters['airline'] ?? ''),
                 'departure_from' => $filters['departure_from'] ?? '',
                 'departure_to' => $filters['departure_to'] ?? '',
+                'sort' => $sort,
             ],
         ]);
     }
@@ -63,7 +76,7 @@ final class FlightDataController extends Controller
 
     public function shared(string $token)
     {
-        $result = FlightSearchResult::where('share_token', $token)->firstOrFail();
+        $result = FlightSearchResult::where('share_token', $token)->where(fn ($query) => $query->whereNull('share_expires_at')->orWhere('share_expires_at', '>', now()))->firstOrFail();
 
         return Inertia::render('Flights/Show', [
             'result' => $this->details($result),
@@ -100,10 +113,12 @@ final class FlightDataController extends Controller
         return redirect()->route('flights.show', ['result' => $result, 'booking' => 'available']);
     }
 
-    public function share(FlightSearchResult $result)
+    public function share(Request $request, FlightSearchResult $result)
     {
         $this->owned($result);
+        $data = $request->validate(['expires_in_days' => ['nullable', 'integer', 'min:1', 'max:365']]);
         $result->ensureShareToken();
+        $result->update(['share_expires_at' => isset($data['expires_in_days']) ? now()->addDays($data['expires_in_days']) : null]);
 
         return redirect()->route('flights.show', ['result' => $result, 'share' => 'available']);
     }
@@ -122,15 +137,30 @@ final class FlightDataController extends Controller
             'itinerary',
             'search.origins',
             'observations' => fn ($query) => $query->latest('fetched_at')->limit(30),
+            'dailySummaries' => fn ($query) => $query->latest('observed_on')->limit(90),
         ]);
         $prices = $result->observations()->whereNotNull('total_price_brl');
         $first = (clone $prices)->oldest('fetched_at')->first();
         $latest = (clone $prices)->latest('fetched_at')->first();
         $lowest = (clone $prices)->min('total_price_brl');
+        $average = (clone $prices)->where('fetched_at', '>=', now()->subDays(30))->avg('total_price_brl');
         $result->setAttribute('price_stats', [
             'lowest_brl' => $lowest,
             'latest_brl' => $latest?->total_price_brl,
             'variation_from_first_pct' => $first?->total_price_brl > 0 && $latest ? round((($latest->total_price_brl - $first->total_price_brl) / $first->total_price_brl) * 100, 1) : null,
+        ]);
+        $target = $result->search->target_price_brl;
+        $result->setAttribute('decision', ['current_brl' => $latest?->total_price_brl, 'lowest_brl' => $lowest, 'average_recent_brl' => $average, 'target_brl' => $target, 'distance_to_target_brl' => $target && $latest?->total_price_brl !== null ? $latest->total_price_brl - $target : null]);
+        $latestObservation = $latest;
+        $result->setAttribute('quality', [
+            'source' => $result->itinerary->provider,
+            'original_currency' => $latestObservation?->original_currency,
+            'fx_rate' => $latestObservation?->fx_rate,
+            'fx_source' => $latestObservation?->fx_source,
+            'fx_observed_at' => $latestObservation?->fx_observed_at,
+            'observed_at' => $latestObservation?->observed_at,
+            'is_estimate' => $latestObservation?->is_estimate,
+            'is_confirmed' => $latestObservation?->is_confirmed,
         ]);
 
         return $result;

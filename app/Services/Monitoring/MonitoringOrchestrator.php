@@ -11,6 +11,7 @@ use App\Models\MonitoringRun;
 use App\Services\Budget\ApiUsageLimiter;
 use App\Services\Flights\BrazilianCurrencyConverter;
 use App\Services\Flights\FakeFlightProvider;
+use App\Services\Flights\ItineraryFingerprint;
 use App\Services\Notifications\PriceAlertEvaluator;
 use App\Services\Notifications\TelegramNotifier;
 use Illuminate\Support\Facades\Log;
@@ -20,7 +21,7 @@ final class MonitoringOrchestrator
 {
     private array $metrics = ['offers_saved' => 0, 'failed_searches' => 0, 'no_fares' => 0, 'skipped_by_limit' => 0];
 
-    public function __construct(private PriceAlertEvaluator $alerts, private BrazilianCurrencyConverter $currency, private ApiUsageLimiter $limiter, private TelegramNotifier $telegram, private FailureClassifier $failures) {}
+    public function __construct(private PriceAlertEvaluator $alerts, private BrazilianCurrencyConverter $currency, private ApiUsageLimiter $limiter, private TelegramNotifier $telegram, private FailureClassifier $failures, private CollectionPlanner $planner, private ItineraryFingerprint $fingerprints) {}
 
     public function metrics(): array
     {
@@ -30,7 +31,7 @@ final class MonitoringOrchestrator
     public function run(MonitoringRun $run, FlightProviderInterface $provider): int
     {
         $this->metrics = ['offers_saved' => 0, 'failed_searches' => 0, 'no_fares' => 0, 'skipped_by_limit' => 0];
-        FlightSearch::query()->with('origins')->where('is_active', true)->whereNull('archived_at')->each(function (FlightSearch $search) use ($run, $provider) {
+        $this->planner->searches()->each(function (FlightSearch $search) use ($run, $provider) {
             $searchStartedAt = microtime(true);
             $originIata = null;
             try {
@@ -46,7 +47,8 @@ final class MonitoringOrchestrator
                     $savedForOrigin = 0;
                     foreach ($provider->search($search, $originIata) as $offer) {
                         $airlines = collect($offer->segments)->map(fn (array $segment) => strtoupper((string) ($segment['airline_code'] ?? $segment['carrier_code'] ?? $segment['carrier'] ?? $segment['airline'] ?? '')))->filter()->unique()->values()->all();
-                        $itinerary = FlightItinerary::updateOrCreate(['provider' => $provider instanceof FakeFlightProvider ? 'fake' : 'ignav', 'fingerprint' => hash('sha256', $offer->origin.$offer->destination.$offer->departureAt->format(DATE_ATOM).$offer->providerId)], ['provider_itinerary_id' => $offer->providerId, 'trip_type' => $search->trip_type, 'origin_iata' => $offer->origin, 'destination_iata' => $offer->destination, 'departure_at' => $offer->departureAt, 'arrival_at' => $offer->arrivalAt, 'stops' => $offer->stops, 'duration_minutes' => $offer->durationMinutes, 'airline_codes' => $airlines, 'segments' => $offer->segments, 'baggage' => $offer->baggage, 'booking_url' => $offer->bookingUrl, 'last_seen_at' => now()]);
+                        $returnDeparture = collect($offer->segments)->skip($offer->stops + 1)->first()['departure_time_utc'] ?? null;
+                        $itinerary = FlightItinerary::updateOrCreate(['provider' => $provider instanceof FakeFlightProvider ? 'fake' : 'ignav', 'fingerprint' => $this->fingerprints->make($offer)], ['provider_itinerary_id' => $offer->providerId, 'trip_type' => $search->trip_type, 'origin_iata' => $offer->origin, 'destination_iata' => $offer->destination, 'departure_at' => $offer->departureAt, 'arrival_at' => $offer->arrivalAt, 'return_departure_at' => $returnDeparture, 'stops' => $offer->stops, 'duration_minutes' => $offer->durationMinutes, 'airline_codes' => $airlines, 'segments' => $offer->segments, 'baggage' => $offer->baggage, 'booking_url' => $offer->bookingUrl, 'last_seen_at' => now()]);
                         $result = FlightSearchResult::firstOrCreate(['flight_search_id' => $search->id, 'flight_itinerary_id' => $itinerary->id], ['last_seen_at' => now(), 'share_token' => (string) Str::uuid()]);
                         $result->update(['last_seen_at' => now()]);
                         $fx = $this->currency->convert($offer->currency, (float) $offer->price, $offer->observedAt);

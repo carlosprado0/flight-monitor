@@ -16,6 +16,8 @@ I built it to stop checking flight sites by hand while planning a move from Braz
 - **Shareable offers:** public, revocable links per flight.
 - **Flight filters** by price, stops, airline and departure time.
 - **Cost protection:** daily call limit per search, even with several origins; every paid call is reserved before it is made.
+- **Collection planning:** economic, standard, and priority searches are ordered before each run and the Dashboard previews their expected request cost.
+- **Data quality:** fare state, original currency, PTAX conversion metadata, source, and collection time are visible on each offer.
 - **Resilience:** audited API calls per search and origin, conservative reconciliation of interrupted runs, and automatic pause of a search after consecutive failures (with a Telegram notice).
 
 ## Architecture
@@ -38,6 +40,7 @@ flowchart LR
 
 - **Spend control first.** Paid API calls are the main risk, so each call is reserved against a daily budget before it leaves the app. Flexible searches can use more than one call per origin (calendar first, then the exact fare); hitting the search limit blocks new calls for that route without pausing the search.
 - **Conservative reconciliation.** Interrupted calls keep their reservation until reconciled, because a call that started may have been billed. A scheduled command (`flights:reconcile-budget`) cleans these up without refunding credits the provider has not confirmed.
+- **History without unlimited growth.** Detailed observations are kept for a configurable period; older non-alert observations become daily min/max/average summaries.
 - **Failure isolation.** A route-specific failure increments a consecutive-failure counter and eventually pauses that search. A missing budget or an invalid credential is treated as a global run failure, not as a route failure.
 - **Provider abstraction.** Flight APIs change plans or disappear (Amadeus Self-Service shut down in 2026). The data source sits behind an interface, and a fake provider lets the whole pipeline run offline.
 - **Safe by default.** Real requests are disabled until explicitly enabled, and secrets never go to logs or the repository.
@@ -88,8 +91,10 @@ php artisan flights:monitor --provider=fake
 | `FLIGHT_PROVIDER`, `FLIGHT_MONITOR_TIMEZONE` | Active provider and monitoring timezone |
 | `IGNAV_*` | API key, explicit opt-in for real requests, and consumption limits |
 | `TELEGRAM_*` | Bot credentials and destination chat |
+| `TELEGRAM_WEBHOOK_SECRET` | Secret used only by the authenticated Telegram command webhook |
 | `FLIGHT_DAILY_DIGEST_TIME`, `FLIGHT_ALERT_COOLDOWN_HOURS` | Digest time and alert deduplication window |
 | `FLIGHT_FAILURE_PAUSE_THRESHOLD` | Consecutive failures before a search is paused |
+| `FLIGHT_PRICE_DETAIL_RETENTION_DAYS` | Days of detailed price observations retained before daily consolidation |
 
 ### Enabling real data
 
@@ -121,6 +126,12 @@ php artisan flights:monitor --provider=ignav --digest=auto --queued
 # Conservatively reconcile old interrupted reservations.
 php artisan flights:reconcile-budget
 
+# Record the total shown in the Ignav dashboard for a given day.
+php artisan flights:reconcile-provider-usage 42 --date=2026-11-23
+
+# Consolidate old non-alert observations into daily price summaries.
+php artisan flights:retain-history
+
 # Quality checks.
 composer lint
 composer test
@@ -129,6 +140,10 @@ npm run build
 
 > Do not interrupt a real collection with `Ctrl+C`: a call that already started may have been billed and stays reserved until reconciliation.
 
+### Telegram commands
+
+With `TELEGRAM_WEBHOOK_SECRET` configured, point the Bot API webhook to `/telegram/webhook` using that same secret token. The owner chat can then use `/status`, `/pesquisas`, `/pausar ID` and `/retomar ID`. Failed alert deliveries retry at most three times and never retry a message already marked as sent.
+
 ## Scheduling and queue
 
 Scheduled events run in the configured timezone (`America/Sao_Paulo` by default):
@@ -136,6 +151,7 @@ Scheduled events run in the configured timezone (`America/Sao_Paulo` by default)
 | Time | Action |
 | --- | --- |
 | 05h, 11h, 17h | Reconcile pending reservations |
+| 04h30 | Consolidate old detailed price observations |
 | 06h, 12h, 18h | Collect flights (the 06h run also sends the daily digest) |
 
 For continuous local execution use `php artisan schedule:work`, or a cron entry on a traditional server:
@@ -159,7 +175,7 @@ On Vercel and GitHub Actions keep `QUEUE_CONNECTION=sync` unless there is a pers
 | Tables | Purpose |
 | --- | --- |
 | `flight_searches`, `flight_search_origins` | Monitoring rules and their origins |
-| `flight_itineraries`, `flight_search_results`, `flight_price_observations` | Offers, per-search results, and price history |
+| `flight_itineraries`, `flight_search_results`, `flight_price_observations`, `flight_price_daily_summaries` | Offers, per-search results, detailed and consolidated price history |
 | `api_budgets`, `provider_api_usages` | Daily budget and per-search/origin call audit |
 | `monitoring_runs` | Status, metrics, failures and offer counts per cycle |
 | `price_alerts`, `notification_logs` | Alert deduplication and message tracking |

@@ -10,5 +10,6 @@ final class FlightSearchRequestTest extends TestCase
     {
         $this->assertIsBool(config('flights.ignav.enabled'));
         $this->assertIsInt(config('flights.ignav.daily_limit'));
+        $this->assertIsInt(config('flights.price_detail_retention_days'));
     }
 }

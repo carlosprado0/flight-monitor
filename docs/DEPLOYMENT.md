@@ -6,7 +6,7 @@ Este guia usa Vercel para a aplicação web, Neon para PostgreSQL e GitHub Actio
 
 - **Vercel:** aplicação Laravel, autenticação, páginas Inertia/Vue e assets compilados.
 - **Neon:** PostgreSQL persistente. A aplicação web usa conexão com pool; migrations usam a conexão direta.
-- **GitHub Actions:** coleta real às 06h, 12h e 18h de São Paulo; reconciliação antes de cada janela e alerta Telegram caso o workflow falhe.
+- **GitHub Actions:** coleta real às 06h, 12h e 18h de São Paulo; reconciliação e retenção do histórico antes de cada janela e alerta Telegram caso o workflow falhe.
 - **GitHub Actions:** backup semanal PostgreSQL, salvo como artefato privado de retenção curta.
 
 Não dependa do processo web da Vercel para cron ou worker: Functions não são processos persistentes.
@@ -21,7 +21,9 @@ Cadastre em **Production** os nomes de `.env.example` com valores adequados ao a
 | Banco | `DATABASE_URL` com a URL **pooled** do Neon e `DB_EMULATE_PREPARES=true` para compatibilidade com o pooler. |
 | Sessão e cache | `SESSION_DRIVER=database`, `CACHE_STORE=database`, `SESSION_SECURE_COOKIE=true`. |
 | Provedor | `FLIGHT_PROVIDER`, `IGNAV_API_KEY`, `IGNAV_ENABLE_REAL_REQUESTS`, `IGNAV_MAX_REQUESTS_PER_DAY` e `IGNAV_REMAINING_FREE_REQUESTS`. |
+| Histórico | `FLIGHT_PRICE_DETAIL_RETENTION_DAYS` define quantos dias de observações detalhadas ficam antes da consolidação diária. |
 | Telegram | `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID`. |
+| Comandos Telegram | Opcionalmente, `TELEGRAM_WEBHOOK_SECRET` como Secret e webhook HTTPS apontando para `/telegram/webhook`. |
 | Fila | Mantenha `QUEUE_CONNECTION=sync` na Vercel. |
 
 Marque chaves, tokens, URLs de banco e identificadores privados como **Secret**. Valores operacionais não secretos, como limites e flags, podem ser **Plain Text**.
@@ -31,7 +33,7 @@ Marque chaves, tokens, URLs de banco e identificadores privados como **Secret**.
 O workflow `.github/workflows/monitor-flights.yml` lê os Secrets e Variables definidos nele. Em resumo:
 
 - Secrets: `APP_KEY`, `DATABASE_URL`, `IGNAV_API_KEY`, `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID`.
-- Variables: `IGNAV_ENABLE_REAL_REQUESTS`, `IGNAV_MAX_REQUESTS_PER_DAY` e `IGNAV_REMAINING_FREE_REQUESTS`.
+- Variables: `IGNAV_ENABLE_REAL_REQUESTS`, `IGNAV_MAX_REQUESTS_PER_DAY`, `IGNAV_REMAINING_FREE_REQUESTS` e, opcionalmente, `FLIGHT_PRICE_DETAIL_RETENTION_DAYS`.
 - Backup: adicione `DATABASE_URL_UNPOOLED` como Secret para `.github/workflows/backup-database.yml`.
 
 O banco da produção e os tokens nunca devem ser configurados no arquivo versionado `.env.example`.
@@ -91,9 +93,15 @@ Após cada publicação relevante:
 
 As coletas acontecem em 06h, 12h e 18h em `America/Sao_Paulo` — 09h, 15h e 21h UTC no GitHub Actions. O resumo automático é enviado na janela das 06h.
 
-Cada chamada Ignav é reservada antes da requisição. Pesquisas podem ter limite diário próprio; ao atingi-lo, a rota é pulada sem ser pausada. Chamadas interrompidas são reconciliadas de forma conservadora e continuam contabilizadas como potencialmente cobradas.
+Cada chamada Ignav é reservada antes da requisição. Pesquisas podem ter limite diário próprio e estratégia econômica, padrão ou prioridade; o Dashboard prevê as chamadas por origem e modo de datas antes da rodada. Ao atingir o limite, a rota é pulada sem ser pausada. Chamadas interrompidas são reconciliadas de forma conservadora e continuam contabilizadas como potencialmente cobradas.
+
+A Ignav não expõe endpoint público de consumo por chave. Para auditar o valor exibido no painel, registre-o manualmente com `php artisan flights:reconcile-provider-usage TOTAL --date=AAAA-MM-DD`; a aplicação preserva o total local e o total informado pelo provedor sem gerar novas chamadas.
+
+O workflow também executa `flights:retain-history`: detalhes antigos sem alerta associado são consolidados por dia (menor, maior, média e quantidade) e removidos, reduzindo uso do Neon sem perder a série de preços.
 
 Uma pesquisa que falha repetidamente é pausada conforme `FLIGHT_FAILURE_PAUSE_THRESHOLD`, e o Telegram é notificado. Falha de credencial ou orçamento global encerra a execução do workflow e também gera alerta operacional.
+
+Para comandos do bot, defina um segredo aleatório em `TELEGRAM_WEBHOOK_SECRET` e registre o webhook do Telegram com esse mesmo segredo. O endpoint aceita apenas o chat configurado e os comandos `/status`, `/pesquisas`, `/pausar ID` e `/retomar ID`. Falhas de entrega são tentadas até três vezes por `telegram:retry-failed`, sem reenviar notificações já confirmadas.
 
 ## Fila opcional
 

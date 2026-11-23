@@ -10,9 +10,9 @@ class FlightSearchResult extends Model
 {
     use HasUuids;
 
-    protected $fillable = ['flight_search_id', 'flight_itinerary_id', 'last_seen_at', 'share_token'];
+    protected $fillable = ['flight_search_id', 'flight_itinerary_id', 'last_seen_at', 'share_token', 'share_expires_at'];
 
-    protected $casts = ['last_seen_at' => 'datetime'];
+    protected $casts = ['last_seen_at' => 'datetime', 'share_expires_at' => 'datetime'];
 
     public function ensureShareToken(): string
     {
@@ -36,5 +36,10 @@ class FlightSearchResult extends Model
     public function observations()
     {
         return $this->hasMany(FlightPriceObservation::class);
+    }
+
+    public function dailySummaries()
+    {
+        return $this->hasMany(FlightPriceDailySummary::class)->orderByDesc('observed_on');
     }
 }

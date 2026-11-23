@@ -26,7 +26,7 @@ final class IgnavFlightProvider implements FlightProviderInterface
     public function search(FlightSearch $search, string $origin): array
     {
         [$departure, $return] = $this->dates($search, $origin);
-        $body = array_filter(['origin' => $origin, 'destination' => $search->destination_iata, 'departure_date' => $departure, 'return_date' => $return, 'adults' => $search->passengers, 'max_stops' => $search->max_stops, 'market' => 'BR'], fn ($v) => $v !== null);
+        $body = array_filter(['origin' => $origin, 'destination' => $search->destination_iata, 'departure_date' => $departure, 'return_date' => $return, 'adults' => $search->passengers, 'max_stops' => $search->max_stops, 'airlines_include' => $search->preferred_airline ? [strtoupper($search->preferred_airline)] : null, 'market' => 'BR'], fn ($v) => $v !== null);
         $data = $this->request($search->trip_type === 'round_trip' ? '/fares/round-trip' : '/fares/one-way', $body, $search, $origin);
 
         return array_values(array_filter(array_map(fn ($item) => $this->offer($item, $data, $origin, $search->destination_iata), $data['itineraries'] ?? [])));

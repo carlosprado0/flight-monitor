@@ -15,6 +15,11 @@ return Application::configure(basePath: dirname(__DIR__))
             ->cron('0 5,11,17 * * *')
             ->timezone(config('flights.timezone'))
             ->withoutOverlapping();
+        $schedule->command('flights:retain-history')
+            ->dailyAt('04:30')
+            ->timezone(config('flights.timezone'))
+            ->withoutOverlapping();
+        $schedule->command('telegram:retry-failed')->everyTenMinutes()->withoutOverlapping();
         $schedule->command('flights:monitor --provider=ignav --digest=auto')
             ->cron('0 6,12,18 * * *')
             ->timezone(config('flights.timezone'))

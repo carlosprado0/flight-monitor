@@ -43,6 +43,16 @@ final class TelegramMessageFormatter
         if ($comparison !== null) {
             $text .= "\n\n{$comparison}";
         }
+        $meta = $alert->threshold_metadata ?? [];
+        if (isset($meta['historical_low'])) {
+            $text .= "\nMenor histórico: <b>".$this->money($meta['historical_low']).'</b>';
+        }
+        if (isset($meta['recent_average'])) {
+            $text .= "\nMédia recente: ".$this->money($meta['recent_average']);
+        }
+        if (isset($meta['days_until_departure'])) {
+            $text .= "\nViagem em: ".(int) $meta['days_until_departure'].' dia(s)';
+        }
         if ($link = $this->bookingLink($itinerary->booking_url)) {
             $text .= "\n\n{$link}";
         }

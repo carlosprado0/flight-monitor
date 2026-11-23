@@ -19,16 +19,18 @@ final class TelegramNotifier
     {
         $dedupe = "price-alert:{$alert->dedupe_key}";
         $log = NotificationLog::firstOrCreate(['dedupe_key' => $dedupe], ['alert_id' => $alert->id, 'channel' => 'telegram', 'message_kind' => 'price_alert', 'status' => 'pending', 'attempted_at' => now()]);
-        if ($log->status === 'sent') {
+        if ($log->status === 'sent' || $log->attempt_count >= 3) {
             return;
         }
 
         $alert->loadMissing('observation.result');
+        $log->increment('attempt_count');
+        $log->update(['attempted_at' => now()]);
         if ($this->send($this->formatter->priceAlert($alert, $itinerary), $this->detailUrl($alert->observation?->result))) {
             $log->update(['status' => 'sent', 'sent_at' => now(), 'error_summary' => null]);
             $alert->update(['status' => 'sent']);
         } else {
-            $log->update(['status' => 'failed', 'error_summary' => 'Falha ao enviar alerta pelo Telegram.']);
+            $log->update(['status' => 'failed', 'error_summary' => 'Falha ao enviar alerta pelo Telegram.', 'next_retry_at' => now()->addMinutes(10)]);
             $alert->update(['status' => 'failed']);
         }
     }
@@ -37,16 +39,18 @@ final class TelegramNotifier
     {
         $dedupe = "daily-digest:{$run->id}";
         $log = NotificationLog::firstOrCreate(['dedupe_key' => $dedupe], ['monitoring_run_id' => $run->id, 'channel' => 'telegram', 'message_kind' => 'daily_digest', 'status' => 'pending', 'attempted_at' => now()]);
-        if ($log->status === 'sent') {
+        if ($log->status === 'sent' || $log->attempt_count >= 3) {
             return;
         }
 
-        $offers = FlightPriceObservation::with('result.itinerary')->where('monitoring_run_id', $run->id)->whereNotNull('total_price_brl')->orderBy('total_price_brl')->limit(10)->get();
+        $offers = FlightPriceObservation::with('result.itinerary')->where('monitoring_run_id', $run->id)->whereNotNull('total_price_brl')->whereHas('result.search', fn ($query) => $query->whereIn('notification_preference', ['all', 'digest']))->orderBy('total_price_brl')->limit(10)->get();
         $text = $offers->isEmpty() ? $this->formatter->noOffers($run) : $this->formatter->digest($offers, $run);
+        $log->increment('attempt_count');
+        $log->update(['attempted_at' => now()]);
         if ($this->send($text, $this->detailUrl($offers->first()?->result))) {
             $log->update(['status' => 'sent', 'sent_at' => now(), 'error_summary' => null]);
         } else {
-            $log->update(['status' => 'failed', 'error_summary' => 'Falha ao enviar o resumo pelo Telegram.']);
+            $log->update(['status' => 'failed', 'error_summary' => 'Falha ao enviar o resumo pelo Telegram.', 'next_retry_at' => now()->addMinutes(10)]);
         }
     }
 
@@ -55,15 +59,34 @@ final class TelegramNotifier
         return $this->send($this->formatter->test());
     }
 
+    public function reply(string $text, string $chatId): bool
+    {
+        return $this->send($text, null, $chatId);
+    }
+
+    public function retryFailed(): int
+    {
+        $logs = NotificationLog::with(['alert.observation.result.itinerary', 'run'])->where('status', 'failed')->where('attempt_count', '<', 3)->where('next_retry_at', '<=', now())->get();
+        foreach ($logs as $log) {
+            if ($log->alert?->observation?->result?->itinerary) {
+                $this->sendPriceAlert($log->alert, $log->alert->observation->result->itinerary);
+            } elseif ($log->run) {
+                $this->sendDigest($log->run);
+            }
+        }
+
+        return $logs->count();
+    }
+
     public function sendSearchPaused(FlightSearch $search, string $reason): void
     {
         $this->send($this->formatter->searchPaused($search, $reason));
     }
 
-    private function send(string $text, ?string $detailUrl = null): bool
+    private function send(string $text, ?string $detailUrl = null, ?string $chatIdOverride = null): bool
     {
         $token = config('flights.telegram.token');
-        $chatId = config('flights.telegram.chat_id');
+        $chatId = $chatIdOverride ?? config('flights.telegram.chat_id');
         if (! $token || ! $chatId) {
             return false;
         }

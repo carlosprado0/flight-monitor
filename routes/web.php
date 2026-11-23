@@ -5,10 +5,12 @@ use App\Http\Controllers\FlightDataController;
 use App\Http\Controllers\FlightSearchController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SystemHealthController;
+use App\Http\Controllers\TelegramWebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard');
 Route::get('/health', SystemHealthController::class)->name('health');
+Route::post('/telegram/webhook', TelegramWebhookController::class)->name('telegram.webhook');
 Route::get('/shared/flights/{token}', [FlightDataController::class, 'shared'])->whereUuid('token')->name('flights.shared');
 Route::middleware('auth')->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
