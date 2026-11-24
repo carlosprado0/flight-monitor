@@ -13,6 +13,7 @@ jobs:
     env:
       APP_ENV: production
       APP_DEBUG: 'false'
+      APP_URL: ${{ vars.APP_URL }}
       DB_CONNECTION: pgsql
       DB_EMULATE_PREPARES: 'true'
       QUEUE_CONNECTION: sync
@@ -30,7 +31,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with: {php-version: '8.4', extensions: pdo_pgsql}
       - run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
-      - run: test -n "$APP_KEY" -a -n "$DATABASE_URL" -a -n "$IGNAV_API_KEY"
+      - run: test -n "$APP_KEY" -a -n "$APP_URL" -a -n "$DATABASE_URL" -a -n "$IGNAV_API_KEY"
       - run: php artisan flights:reconcile-budget
       - run: php artisan flights:retain-history
       - run: php artisan telegram:retry-failed
