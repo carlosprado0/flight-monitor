@@ -37,22 +37,20 @@ final class DashboardController extends Controller
             ->orderBy('day')
             ->get() : collect();
 
+        $withinTarget = fn ($query) => $query->whereHas('result.search', fn ($searches) => $searches->where(fn ($target) => $target
+            ->whereNull('target_price_brl')
+            ->orWhereColumn('flight_price_observations.total_price_brl', '<=', 'flight_searches.target_price_brl')));
+
         return Inertia::render('Dashboard', [
             'searches' => FlightSearch::where('user_id', $userId)->where('is_active', true)->count(),
             'lastRun' => MonitoringRun::where('status', 'completed')->latest('completed_at')->first(),
             'offers' => FlightPriceObservation::with('result.itinerary')
                 ->whereHas('result.search', fn ($query) => $query->where('user_id', $userId))
+                ->where($withinTarget)
                 ->where('is_confirmed', true)
                 ->whereNotNull('total_price_brl')
                 ->orderBy('total_price_brl')
                 ->limit(10)
-                ->get(),
-            'mostExpensiveOffers' => FlightPriceObservation::with('result.itinerary')
-                ->whereHas('result.search', fn ($query) => $query->where('user_id', $userId))
-                ->where('is_confirmed', true)
-                ->whereNotNull('total_price_brl')
-                ->orderByDesc('total_price_brl')
-                ->limit(5)
                 ->get(),
             'budget' => ApiBudget::latest('effective_date')->first(),
             'usageBySearch' => $usageBySearch,

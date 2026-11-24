@@ -2,7 +2,7 @@
 import { Link } from '@inertiajs/vue3'
 import AppLayout from '../Components/AppLayout.vue'
 
-defineProps({ searches: Number, lastRun: Object, offers: Array, mostExpensiveOffers: Array, budget: Object, usageBySearch: Array, usageByDay: Array, usageContextReady: Boolean, collectionPlan: Object, pausedSearches: Array, alertsToday: Number })
+defineProps({ searches: Number, lastRun: Object, offers: Array, budget: Object, usageBySearch: Array, usageByDay: Array, usageContextReady: Boolean, collectionPlan: Object, pausedSearches: Array, alertsToday: Number })
 const dateTime = value => value ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : 'Ainda não executada'
 const money = value => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value)
 </script>
@@ -26,10 +26,9 @@ const money = value => new Intl.NumberFormat('pt-BR', { style: 'currency', curre
 
     <section class="panel mt-8 overflow-hidden">
       <div class="flex items-center justify-between border-b border-slate-100 px-5 py-5"><div><p class="eyebrow">Melhores ofertas</p><h2 class="mt-1 text-lg font-bold">Tarifas confirmadas</h2></div><Link href="/flights" class="text-sm font-semibold text-sky-700 no-underline">Ver todos →</Link></div>
-      <div v-if="!offers.length" class="px-5 py-12 text-center"><p class="text-lg font-semibold">Ainda não há ofertas confirmadas</p><p class="mt-2 text-sm text-slate-500">Quando a próxima coleta terminar, os melhores preços aparecerão aqui.</p></div>
+      <div v-if="!offers.length" class="px-5 py-12 text-center"><p class="text-lg font-semibold">Ainda não há ofertas dentro do preço-alvo</p><p class="mt-2 text-sm text-slate-500">Tarifas acima do alvo seguem guardadas no histórico, mas não aparecem aqui.</p></div>
       <div v-else class="divide-y divide-slate-100"><article v-for="offer in offers" :key="offer.id" class="flex items-center justify-between gap-4 px-5 py-4"><div><b>{{ offer.result.itinerary.origin_iata }} → {{ offer.result.itinerary.destination_iata }}</b><p class="mt-1 text-sm text-slate-500">{{ offer.result.itinerary.stops }} escala(s) · tarifa confirmada</p></div><strong class="text-lg">{{ money(offer.total_price_brl) }}</strong></article></div>
     </section>
-    <section class="panel mt-6 overflow-hidden"><div class="border-b border-slate-100 px-5 py-5"><p class="eyebrow">Maior tarifa confirmada</p><h2 class="mt-1 text-lg font-bold">Rotas mais caras</h2></div><div v-if="!mostExpensiveOffers.length" class="px-5 py-8 text-sm text-slate-500">Ainda não há tarifas confirmadas.</div><div v-else class="divide-y divide-slate-100"><div v-for="offer in mostExpensiveOffers" :key="offer.id" class="flex justify-between px-5 py-3"><span>{{ offer.result.itinerary.origin_iata }} → {{ offer.result.itinerary.destination_iata }}</span><b>{{ money(offer.total_price_brl) }}</b></div></div></section>
 
     <section class="mt-8 grid gap-6 xl:grid-cols-2">
       <article class="panel overflow-hidden"><div class="border-b border-slate-100 px-5 py-5"><p class="eyebrow">Próxima coleta</p><h2 class="mt-1 text-lg font-bold">Previsão de consumo</h2></div><div class="px-5 py-4"><p class="text-sm text-slate-600"><b>{{ collectionPlan.estimated }}</b> chamada(s) estimada(s) para <b>{{ collectionPlan.searches.length }}</b> pesquisa(s); <b>{{ collectionPlan.available }}</b> ainda disponível(is) hoje.</p></div><div v-if="!collectionPlan.searches.length" class="px-5 pb-6 text-sm text-slate-500">Não há pesquisas ativas na fila.</div><div v-else class="divide-y divide-slate-100"><div v-for="item in collectionPlan.searches" :key="item.id" class="flex items-center justify-between gap-3 px-5 py-3"><div><b>#{{ item.priority }} · {{ item.name }}</b><p class="mt-1 text-sm text-slate-500">{{ item.origins.join(', ') }} · {{ item.strategy === 'priority' ? 'prioridade' : item.strategy === 'economic' ? 'econômica' : 'padrão' }}</p></div><strong>{{ item.estimated_requests }}</strong></div></div></article>

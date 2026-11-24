@@ -32,7 +32,7 @@ final class TelegramMessageFormatter
 
     public function noOffers(MonitoringRun $run): string
     {
-        return "✈️ <b>Flight Monitor</b>\n<b>Coleta concluída</b>\n\nNenhuma oferta em BRL foi encontrada nesta coleta.".$this->footer($run->completed_at ?? $run->started_at, 'Nenhum alerta foi enviado.');
+        return "✈️ <b>Flight Monitor</b>\n<b>Coleta concluída</b>\n\nNenhuma oferta elegível para o seu preço-alvo foi encontrada nesta coleta.".$this->footer($run->completed_at ?? $run->started_at, 'Nenhum alerta foi enviado.');
     }
 
     public function priceAlert(PriceAlert $alert, FlightItinerary $itinerary): string

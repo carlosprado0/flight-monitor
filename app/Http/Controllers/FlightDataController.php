@@ -21,14 +21,17 @@ final class FlightDataController extends Controller
             'departure_from' => ['nullable', 'date_format:H:i'],
             'departure_to' => ['nullable', 'date_format:H:i', 'after:departure_from'],
             'sort' => ['nullable', 'in:current_price,lowest_price,duration,departure,stops'],
+            'show_above_target' => ['nullable', 'boolean'],
         ]);
         $itineraries = fn ($query) => $query
             ->when($filters['origin'] ?? null, fn ($builder, $origin) => $builder->where('origin_iata', strtoupper($origin)))
             ->when($filters['destination'] ?? null, fn ($builder, $destination) => $builder->where('destination_iata', strtoupper($destination)));
         $latestPrice = '(select total_price_brl from flight_price_observations where flight_search_result_id = flight_search_results.id order by fetched_at desc limit 1)';
+        $targetPrice = '(select target_price_brl from flight_searches where flight_searches.id = flight_search_results.flight_search_id)';
         $results = FlightSearchResult::with(['itinerary', 'observations' => fn ($query) => $query->latest('fetched_at')->limit(1)])
             ->whereHas('search', fn ($query) => $query->where('user_id', $request->user()->id))
             ->whereHas('itinerary', $itineraries)
+            ->when(! $request->boolean('show_above_target'), fn ($query) => $query->whereRaw("({$targetPrice} is null or {$latestPrice} <= {$targetPrice})"))
             ->when($filters['min_price'] ?? null, fn ($query, $price) => $query->whereRaw("{$latestPrice} >= ?", [$price]))
             ->when($filters['max_price'] ?? null, fn ($query, $price) => $query->whereRaw("{$latestPrice} <= ?", [$price]))
             ->when(isset($filters['max_stops']), fn ($query) => $query->whereHas('itinerary', fn ($builder) => $builder->where('stops', '<=', $filters['max_stops'])))
@@ -59,6 +62,7 @@ final class FlightDataController extends Controller
                 'departure_from' => $filters['departure_from'] ?? '',
                 'departure_to' => $filters['departure_to'] ?? '',
                 'sort' => $sort,
+                'show_above_target' => $request->boolean('show_above_target'),
             ],
         ]);
     }

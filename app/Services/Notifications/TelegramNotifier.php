@@ -43,7 +43,15 @@ final class TelegramNotifier
             return;
         }
 
-        $offers = FlightPriceObservation::with('result.itinerary')->where('monitoring_run_id', $run->id)->whereNotNull('total_price_brl')->whereHas('result.search', fn ($query) => $query->whereIn('notification_preference', ['all', 'digest']))->orderBy('total_price_brl')->limit(10)->get();
+        $offers = FlightPriceObservation::with(['result.itinerary', 'result.search'])
+            ->where('monitoring_run_id', $run->id)
+            ->whereNotNull('total_price_brl')
+            ->whereHas('result.search', fn ($query) => $query->whereIn('notification_preference', ['all', 'digest']))
+            ->orderBy('total_price_brl')
+            ->get()
+            ->filter(fn (FlightPriceObservation $offer) => $offer->result->search->target_price_brl === null || $offer->total_price_brl <= $offer->result->search->target_price_brl)
+            ->take(10)
+            ->values();
         $text = $offers->isEmpty() ? $this->formatter->noOffers($run) : $this->formatter->digest($offers, $run);
         $log->increment('attempt_count');
         $log->update(['attempted_at' => now()]);
