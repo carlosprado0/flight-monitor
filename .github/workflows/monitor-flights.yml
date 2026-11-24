@@ -38,7 +38,9 @@ jobs:
       - run: php artisan flights:monitor --provider=ignav --digest=auto
   notify_failure:
     needs: monitor
-    if: failure()
+    # Manual runs are commonly used while diagnosing configuration. Alert only
+    # when an actual scheduled collection fails, avoiding Telegram spam.
+    if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     env:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -47,9 +49,10 @@ jobs:
       - name: Alert owner about the failed schedule
         run: |
           if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+            run_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
             curl --fail --silent --show-error \
               -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
               --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
               --data-urlencode 'parse_mode=HTML' \
-              --data-urlencode 'text=⚠️ <b>Flight Monitor</b>%0AUma execução agendada falhou. Consulte os logs do GitHub Actions.'
+              --data-urlencode $'text=⚠️ <b>Flight Monitor</b>\nUma execução agendada falhou.\n<a href="'"${run_url}"'">Abrir logs no GitHub Actions</a>'
           fi
