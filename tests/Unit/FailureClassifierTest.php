@@ -26,6 +26,15 @@ final class FailureClassifierTest extends TestCase
         $this->assertSame('provider_unavailable', $classifier->classify(new ConnectionException('Network unavailable'))['code']);
     }
 
+    public function test_daily_budget_exhaustion_stops_a_run_without_marking_it_as_failed(): void
+    {
+        $failure = (new FailureClassifier)->classify(new RuntimeException('Teto diário Ignav atingido.'));
+
+        $this->assertSame('daily_budget_exhausted', $failure['code']);
+        $this->assertFalse($failure['global']);
+        $this->assertFalse($failure['counts_as_failure']);
+    }
+
     public function test_unknown_errors_remain_scoped_to_one_search(): void
     {
         $failure = (new FailureClassifier)->classify(new RuntimeException('Formato inesperado da rota.'));

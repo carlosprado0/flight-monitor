@@ -19,7 +19,7 @@ use Illuminate\Support\Str;
 
 final class MonitoringOrchestrator
 {
-    private array $metrics = ['offers_saved' => 0, 'failed_searches' => 0, 'no_fares' => 0, 'skipped_by_limit' => 0];
+    private array $metrics = ['offers_saved' => 0, 'failed_searches' => 0, 'no_fares' => 0, 'skipped_by_limit' => 0, 'stopped_by_daily_budget' => 0];
 
     public function __construct(private PriceAlertEvaluator $alerts, private BrazilianCurrencyConverter $currency, private ApiUsageLimiter $limiter, private TelegramNotifier $telegram, private FailureClassifier $failures, private CollectionPlanner $planner, private ItineraryFingerprint $fingerprints) {}
 
@@ -30,7 +30,7 @@ final class MonitoringOrchestrator
 
     public function run(MonitoringRun $run, FlightProviderInterface $provider): int
     {
-        $this->metrics = ['offers_saved' => 0, 'failed_searches' => 0, 'no_fares' => 0, 'skipped_by_limit' => 0];
+        $this->metrics = ['offers_saved' => 0, 'failed_searches' => 0, 'no_fares' => 0, 'skipped_by_limit' => 0, 'stopped_by_daily_budget' => 0];
         $this->planner->searches()->each(function (FlightSearch $search) use ($run, $provider) {
             $searchStartedAt = microtime(true);
             $originIata = null;
@@ -68,6 +68,13 @@ final class MonitoringOrchestrator
             } catch (\Throwable $exception) {
                 $failure = $this->failures->classify($exception);
                 Log::warning('flight_monitor.search.failed', ['monitoring_run_id' => $run->id, 'flight_search_id' => $search->id, 'origin_iata' => $originIata, 'provider' => $provider instanceof FakeFlightProvider ? 'fake' : 'ignav', 'failure_code' => $failure['code'], 'duration_ms' => (int) ((microtime(true) - $searchStartedAt) * 1000), 'message' => str($exception->getMessage())->limit(300)]);
+                if ($failure['code'] === 'daily_budget_exhausted') {
+                    $this->metrics['stopped_by_daily_budget']++;
+                    Log::info('flight_monitor.run.stopped_by_daily_budget', ['monitoring_run_id' => $run->id, 'flight_search_id' => $search->id, 'provider' => $provider instanceof FakeFlightProvider ? 'fake' : 'ignav']);
+
+                    // Returning false tells the collection to stop this run cleanly.
+                    return false;
+                }
                 if ($failure['global']) {
                     throw $exception;
                 }

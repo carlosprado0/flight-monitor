@@ -14,7 +14,10 @@ final class FailureClassifier
         if (str_contains($message, 'não encontrou tarifas')) {
             return ['code' => 'no_fares', 'global' => false, 'counts_as_failure' => false];
         }
-        if (str_contains($message, 'Teto diário') || str_contains($message, 'Orçamento Ignav')) {
+        if (str_contains($message, 'Teto diário Ignav atingido')) {
+            return ['code' => 'daily_budget_exhausted', 'global' => false, 'counts_as_failure' => false];
+        }
+        if (str_contains($message, 'Orçamento Ignav')) {
             return ['code' => 'budget_exhausted', 'global' => true, 'counts_as_failure' => false];
         }
         if (str_contains($message, 'recusou a credencial') || str_contains($message, 'Consultas reais Ignav')) {
