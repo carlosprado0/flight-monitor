@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
-        with: {php-version: '8.3', extensions: pdo_pgsql}
+        with: {php-version: '8.4', extensions: pdo_pgsql}
       - run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
       - run: test -n "$APP_KEY" -a -n "$DATABASE_URL" -a -n "$IGNAV_API_KEY"
       - run: php artisan flights:reconcile-budget
