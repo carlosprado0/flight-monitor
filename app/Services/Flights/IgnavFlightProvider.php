@@ -91,7 +91,7 @@ final class IgnavFlightProvider implements FlightProviderInterface
     {
         $usage = $this->limiter->reserve('ignav', $this->monitoringRun?->id, ltrim($path, '/'), $search, $origin);
         try {
-            $response = Http::baseUrl(config('flights.ignav.base_url'))->acceptJson()->withHeaders(['X-Api-Key' => config('flights.ignav.key')])->timeout(15)->retry(1, 300, fn ($e) => $e instanceof ConnectionException)->post($path, $body);
+            $response = Http::baseUrl(config('flights.ignav.base_url'))->acceptJson()->withHeaders(['X-Api-Key' => config('flights.ignav.key')])->connectTimeout(10)->timeout((int) config('flights.ignav.timeout_seconds'))->retry(2, 1000, fn ($e) => $e instanceof ConnectionException)->post($path, $body);
             if (in_array($response->status(), [401, 403], true)) {
                 throw new RuntimeException('Ignav recusou a credencial.');
             }
