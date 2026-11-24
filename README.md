@@ -215,5 +215,6 @@ CI runs integration tests against an isolated PostgreSQL and a mocked Ignav, wit
 - The budget is deliberately conservative: interrupted calls do not return credits without provider confirmation.
 - Public links use random tokens and can be revoked, but anyone who receives a link can view that flight while it is active.
 - Availability and final prices must always be confirmed with the airline or agency.
+- Two-factor authentication for GitHub, Vercel and Neon is an account-level manual step; enable it before relying on production automation.
 
 <!-- TODO: add LICENSE -->

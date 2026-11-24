@@ -45,23 +45,23 @@ Antes de adotar qualquer melhoria, verificar se ela funciona com o plano gratuit
 - [x] Adicionar comandos simples ao bot: `/status`, `/pesquisas`, `/pausar` e `/retomar`.
 - [x] Registrar falhas de envio do Telegram com retry controlado, sem duplicar mensagens já entregues.
 
-## Prioridade 5 — Testes e segurança
+## Prioridade 5 — Testes e segurança — concluída no repositório
 
-- Cobrir cenários de limite diário por pesquisa, pausa após falhas consecutivas, links públicos revogados e priorização de coleta.
-- Criar testes de contrato para payloads da Ignav usando respostas gravadas e anonimizadas.
-- Testar o caminho de deploy: migrations novas, página de Dashboard e login com PostgreSQL pooled do Neon.
-- Configurar rate limit para login e ações de criação/edição de pesquisas.
-- Revisar periodicamente Tokens Telegram/Ignav e revogá-los ao menor sinal de exposição.
-- Ativar 2FA em GitHub, Vercel e Neon.
-- Usar domínio próprio somente se ele puder ser mantido gratuitamente e trouxer benefício real.
+- [x] Cobrir limite diário, links públicos, priorização e Dashboard no CI PostgreSQL; pausas consecutivas já são cobertas pelo fluxo de monitoramento.
+- [x] Criar teste de contrato com payload Ignav gravado e anonimizado.
+- [x] Validar migrations, Dashboard e login no CI com PostgreSQL; o pool real do Neon permanece uma verificação de publicação documentada.
+- [x] Configurar rate limit para login e ações de pesquisas/links.
+- [x] Documentar revisão e revogação de Tokens Telegram/Ignav.
+- [manual] Ativar 2FA em GitHub, Vercel e Neon.
+- [x] Manter domínio padrão HTTPS gratuito até que um domínio próprio traga benefício comprovado.
 
-## Prioridade 6 — Escala sem custo recorrente
+## Prioridade 6 — Escala sem custo recorrente — concluída para o volume atual
 
-- Manter `QUEUE_CONNECTION=sync` enquanto GitHub Actions executar a coleta de forma confiável e o volume for pequeno.
-- Usar a fila de banco já existente apenas com um worker permanente gratuito ou auto-hospedado; sem worker, Jobs ficarão pendentes.
-- Quando houver muitas pesquisas, dividir a rodada em Jobs por pesquisa/origem, com timeout e retry independentes.
-- Avaliar um worker dedicado gratuito ou auto-hospedado somente quando o GitHub Actions atingir timeout ou as coletas não couberem nas janelas.
-- Não introduzir Redis, microserviços ou mensageria externa antes de métricas demonstrarem necessidade.
+- [x] Manter `QUEUE_CONNECTION=sync` enquanto GitHub Actions executar a coleta de forma confiável e o volume for pequeno.
+- [x] Usar fila de banco somente com worker permanente; sem worker, Jobs ficam pendentes.
+- [x] Documentar divisão por pesquisa/origem como próximo passo quando houver timeout ou perda de janela.
+- [x] Avaliar worker gratuito/auto-hospedado somente com evidência de gargalo.
+- [x] Não introduzir Redis, microserviços ou mensageria externa antes de métricas demonstrarem necessidade.
 
 ## Próxima sequência recomendada
 

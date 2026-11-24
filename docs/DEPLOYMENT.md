@@ -28,6 +28,13 @@ Cadastre em **Production** os nomes de `.env.example` com valores adequados ao a
 
 Marque chaves, tokens, URLs de banco e identificadores privados como **Secret**. Valores operacionais não secretos, como limites e flags, podem ser **Plain Text**.
 
+## Segurança operacional sem custo
+
+- Ative 2FA nas contas GitHub, Vercel e Neon; esta é uma ação manual de conta e não pode ser feita pelo repositório.
+- Revogue e substitua imediatamente credenciais Telegram ou Ignav que tenham sido expostas. Nunca cole valores em issues, commits ou logs.
+- O login, pesquisas, links públicos e consulta de links de reserva possuem rate limit no Laravel. Ajustes exigem mudança de código e revisão do impacto para o uso pessoal.
+- Só use domínio próprio quando ele for gratuito e trouxer benefício concreto; o domínio padrão HTTPS da Vercel é suficiente para a operação pessoal.
+
 ## Variáveis e Secrets do GitHub
 
 O workflow `.github/workflows/monitor-flights.yml` lê os Secrets e Variables definidos nele. Em resumo:
@@ -112,6 +119,12 @@ php artisan queue:work --tries=2 --timeout=840
 ```
 
 Não ative esse driver apenas na Vercel ou no GitHub Actions: sem worker, Jobs ficarão pendentes. Mantenha `sync` nesses ambientes até usar um serviço de worker dedicado.
+
+## Escala sem custo recorrente
+
+Enquanto as rodadas couberem no timeout do GitHub Actions, mantenha `QUEUE_CONNECTION=sync`: é a opção mais simples e confiável sem worker pago. O lock compartilhado impede coletas sobrepostas e o orçamento limita o volume.
+
+Se houver evidência de gargalo — timeout recorrente, muitas pesquisas ativas ou coleta fora da janela — a próxima evolução é dividir a rodada em Jobs por pesquisa/origem, com timeout e retry independentes. Só faça isso junto de um worker permanente gratuito ou auto-hospedado; não introduza Redis, microserviços ou mensageria externa antes dessa necessidade.
 
 ## Diagnóstico rápido
 

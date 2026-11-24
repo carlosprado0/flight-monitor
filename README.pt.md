@@ -215,5 +215,6 @@ O CI executa testes de integração contra PostgreSQL isolado e Ignav simulado, 
 - O orçamento é intencionalmente conservador: chamadas interrompidas não devolvem créditos sem confirmação do provedor.
 - Links públicos usam tokens aleatórios e podem ser revogados, mas qualquer pessoa que receba o link poderá ver o voo enquanto ele estiver ativo.
 - Disponibilidade e preços finais devem sempre ser confirmados na companhia aérea ou agência.
+- A autenticação em dois fatores no GitHub, Vercel e Neon é uma etapa manual de conta; ative-a antes de depender da automação em produção.
 
 <!-- TODO: adicionar LICENSE -->

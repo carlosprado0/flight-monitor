@@ -10,6 +10,7 @@ use App\Models\ProviderApiUsage;
 use App\Models\User;
 use App\Services\Budget\ApiUsageLimiter;
 use App\Services\Flights\IgnavFlightProvider;
+use App\Services\Monitoring\CollectionPlanner;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -40,6 +41,33 @@ final class FlightIntegrationTest extends TestCase
         $this->get('/shared/flights/'.$token)->assertNotFound();
     }
 
+    public function test_expired_public_flight_link_is_not_available(): void
+    {
+        [$user, $result] = $this->createResult();
+        $result->update(['share_token' => $result->ensureShareToken(), 'share_expires_at' => now()->subMinute()]);
+
+        $this->get('/shared/flights/'.$result->share_token)->assertNotFound();
+    }
+
+    public function test_dashboard_loads_with_the_pooled_database_configuration(): void
+    {
+        [$user] = $this->createResult();
+        config()->set('database.connections.pgsql.options', []);
+
+        $this->actingAs($user)->get('/dashboard')->assertOk();
+    }
+
+    public function test_priority_searches_are_planned_before_economic_searches(): void
+    {
+        [$user] = $this->createResult();
+        $economic = $user->searches()->first();
+        $economic->update(['collection_strategy' => 'economic']);
+        $priority = $user->searches()->create(['name' => 'Prioridade', 'destination_iata' => 'LIS', 'trip_type' => 'one_way', 'date_mode' => 'exact_dates', 'departure_date' => '2027-02-10', 'passengers' => 1, 'collection_strategy' => 'priority']);
+        $priority->origins()->create(['origin_iata' => 'BSB']);
+
+        $this->assertSame($priority->id, app(CollectionPlanner::class)->searches()->first()->id);
+    }
+
     public function test_ignav_offer_search_records_a_budget_reservation_and_parses_a_real_shape(): void
     {
         [$user] = $this->createResult();
@@ -49,23 +77,14 @@ final class FlightIntegrationTest extends TestCase
         config()->set('flights.ignav.key', 'test-key');
         config()->set('flights.ignav.daily_limit', 2);
         config()->set('flights.ignav.remaining_free', 2);
-        Http::fake(['*/fares/one-way' => Http::response([
-            'origin' => 'BSB', 'destination' => 'DUB', 'itineraries' => [[
-                'ignav_id' => 'offer-1',
-                'price' => ['amount' => 500, 'currency' => 'USD', 'status' => 'verified'],
-                'outbound' => ['duration_minutes' => 600, 'segments' => [[
-                    'departure_time_utc' => '2027-01-10T10:00:00Z',
-                    'arrival_time_utc' => '2027-01-10T20:00:00Z',
-                ]]],
-            ]],
-        ])]);
+        Http::fake(['*/fares/one-way' => Http::response(json_decode(file_get_contents(base_path('tests/Fixtures/ignav/one-way.json')), true))]);
 
         $provider = app(IgnavFlightProvider::class);
         $provider->setMonitoringRun($run);
         $offers = $provider->search($search, 'BSB');
 
         $this->assertCount(1, $offers);
-        $this->assertSame('offer-1', $offers[0]->providerId);
+        $this->assertSame('anonymized-offer-id', $offers[0]->providerId);
         $this->assertDatabaseHas('api_budgets', ['provider' => 'ignav', 'requests_reserved' => 1, 'requests_consumed' => 1]);
         Http::assertSentCount(1);
     }

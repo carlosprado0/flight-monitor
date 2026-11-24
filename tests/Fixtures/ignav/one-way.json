@@ -1,0 +1,9 @@
+{
+  "origin": "BSB",
+  "destination": "DUB",
+  "itineraries": [{
+    "ignav_id": "anonymized-offer-id",
+    "price": {"amount": 500, "currency": "USD", "status": "verified"},
+    "outbound": {"duration_minutes": 600, "segments": [{"departure_time_utc": "2027-01-10T10:00:00Z", "arrival_time_utc": "2027-01-10T20:00:00Z"}]}
+  }]
+}

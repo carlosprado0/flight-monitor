@@ -14,13 +14,13 @@ Route::post('/telegram/webhook', TelegramWebhookController::class)->name('telegr
 Route::get('/shared/flights/{token}', [FlightDataController::class, 'shared'])->whereUuid('token')->name('flights.shared');
 Route::middleware('auth')->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
-    Route::patch('/searches/{flightSearch}/toggle', [FlightSearchController::class, 'toggle'])->name('searches.toggle');
-    Route::patch('/searches/{flightSearch}/restore', [FlightSearchController::class, 'restore'])->name('searches.restore');
-    Route::resource('searches', FlightSearchController::class)->parameters(['searches' => 'flightSearch']);
+    Route::patch('/searches/{flightSearch}/toggle', [FlightSearchController::class, 'toggle'])->middleware('throttle:30,1')->name('searches.toggle');
+    Route::patch('/searches/{flightSearch}/restore', [FlightSearchController::class, 'restore'])->middleware('throttle:30,1')->name('searches.restore');
+    Route::resource('searches', FlightSearchController::class)->parameters(['searches' => 'flightSearch'])->middleware('throttle:30,1');
     Route::get('/flights', [FlightDataController::class, 'flights'])->name('flights');
-    Route::post('/flights/{result}/share', [FlightDataController::class, 'share'])->name('flights.share');
-    Route::delete('/flights/{result}/share', [FlightDataController::class, 'revokeShare'])->name('flights.share.revoke');
-    Route::post('/flights/{result}/booking-links', [FlightDataController::class, 'bookingLinks'])->name('flights.booking-links');
+    Route::post('/flights/{result}/share', [FlightDataController::class, 'share'])->middleware('throttle:15,1')->name('flights.share');
+    Route::delete('/flights/{result}/share', [FlightDataController::class, 'revokeShare'])->middleware('throttle:15,1')->name('flights.share.revoke');
+    Route::post('/flights/{result}/booking-links', [FlightDataController::class, 'bookingLinks'])->middleware('throttle:10,1')->name('flights.booking-links');
     Route::get('/flights/{result}', [FlightDataController::class, 'show'])->name('flights.show');
     Route::get('/settings', SettingsController::class)->name('settings');
     Route::get('/monitoring', [DashboardController::class, 'monitoring'])->name('monitoring');
