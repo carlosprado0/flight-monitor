@@ -105,15 +105,12 @@ final class TelegramMessageFormatter
     {
         $time = $collectedAt instanceof CarbonInterface ? $collectedAt : now();
         $time = $time->copy()->setTimezone(self::TIMEZONE);
-        $next = $time->copy();
-        if ($next->hour < 6) {
-            $next->setTime(6, 0);
-        } elseif ($next->hour < 12) {
-            $next->setTime(12, 0);
-        } elseif ($next->hour < 18) {
-            $next->setTime(18, 0);
-        } else {
-            $next->addDay()->setTime(6, 0);
+        $hours = collect(config('flights.monitor_hours', [0, 6, 12, 18]))->map(fn ($hour) => (int) $hour)->sort()->values();
+        $next = $hours
+            ->map(fn (int $hour) => $time->copy()->startOfDay()->setTime($hour, 0))
+            ->first(fn (CarbonInterface $scheduledAt) => $scheduledAt->greaterThan($time));
+        if ($next === null) {
+            $next = $time->copy()->addDay()->startOfDay()->setTime($hours->first(), 0);
         }
 
         return "\n\n<i>Coletado em {$time->format('d/m/Y, H:i')} (".self::TIMEZONE.")</i>\nPróximo monitoramento: <b>{$next->format('H')}h</b>".($note ? "\n<i>{$this->escape($note)}</i>" : '');

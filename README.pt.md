@@ -24,7 +24,7 @@ O projeto foi criado para evitar consultar sites de viagem manualmente durante o
 
 ```mermaid
 flowchart LR
-    GH[GitHub Actions<br/>06h / 12h / 18h BRT] --> MON[flights:monitor]
+    GH[GitHub Actions<br/>00h / 06h / 12h / 18h BRT] --> MON[flights:monitor]
     MON --> BUD[Proteção de orçamento<br/>reserva antes da chamada]
     BUD --> PRV{Provedor de voos}
     PRV --> IGN[Ignav]
@@ -152,7 +152,7 @@ Eventos agendados usam o fuso configurado (`America/Sao_Paulo` por padrão):
 | --- | --- |
 | 05h, 11h, 17h | Reconcilia reservas pendentes |
 | 04h30 | Consolida observações detalhadas antigas |
-| 06h, 12h, 18h | Coleta voos; a rodada das 06h também envia o resumo diário |
+| 00h, 06h, 12h, 18h | Coleta voos; a rodada das 06h também envia o resumo diário |
 
 Para execução local contínua use `php artisan schedule:work` ou cron em um servidor tradicional:
 
@@ -160,7 +160,7 @@ Para execução local contínua use `php artisan schedule:work` ou cron em um se
 * * * * * cd /path/to/flight-monitor && php artisan schedule:run >> /dev/null 2>&1
 ```
 
-Em produção, `.github/workflows/monitor-flights.yml` executa coletas às 09h, 15h e 21h UTC — equivalentes a 06h, 12h e 18h em São Paulo no UTC-3 — e avisa no Telegram se houver falha.
+Em produção, `.github/workflows/monitor-flights.yml` executa coletas às 03h, 09h, 15h e 21h UTC — equivalentes a 00h, 06h, 12h e 18h em São Paulo no UTC-3 — e avisa no Telegram se houver falha.
 
 A fila é opcional. Para usá-la, aplique migrations, configure `QUEUE_CONNECTION=database` e mantenha um worker ativo:
 

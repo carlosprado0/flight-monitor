@@ -72,6 +72,15 @@ final class TelegramMessageFormatterTest extends TestCase
         $this->assertStringContainsString('Próximo monitoramento: <b>12h</b>', $message);
     }
 
+    public function test_next_monitoring_wraps_to_midnight_after_the_evening_window(): void
+    {
+        $run = new MonitoringRun(['started_at' => Carbon::parse('2026-11-19 18:05:00', 'America/Sao_Paulo')]);
+
+        $message = (new TelegramMessageFormatter)->noOffers($run);
+
+        $this->assertStringContainsString('Próximo monitoramento: <b>00h</b>', $message);
+    }
+
     public function test_paused_search_notification_escapes_the_reason(): void
     {
         $search = new FlightSearch(['name' => 'Dublin < teste', 'consecutive_failures' => 3]);

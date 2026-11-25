@@ -24,7 +24,7 @@ I built it to stop checking flight sites by hand while planning a move from Braz
 
 ```mermaid
 flowchart LR
-    GH[GitHub Actions<br/>06h / 12h / 18h BRT] --> MON[flights:monitor]
+    GH[GitHub Actions<br/>00h / 06h / 12h / 18h BRT] --> MON[flights:monitor]
     MON --> BUD[Budget guard<br/>reserve before call]
     BUD --> PRV{Flight provider}
     PRV --> IGN[Ignav]
@@ -152,7 +152,7 @@ Scheduled events run in the configured timezone (`America/Sao_Paulo` by default)
 | --- | --- |
 | 05h, 11h, 17h | Reconcile pending reservations |
 | 04h30 | Consolidate old detailed price observations |
-| 06h, 12h, 18h | Collect flights (the 06h run also sends the daily digest) |
+| 00h, 06h, 12h, 18h | Collect flights (the 06h run also sends the daily digest) |
 
 For continuous local execution use `php artisan schedule:work`, or a cron entry on a traditional server:
 
@@ -160,7 +160,7 @@ For continuous local execution use `php artisan schedule:work`, or a cron entry 
 * * * * * cd /path/to/flight-monitor && php artisan schedule:run >> /dev/null 2>&1
 ```
 
-In production, `.github/workflows/monitor-flights.yml` runs the collections (09h, 15h and 21h UTC, which is 06h, 12h and 18h in São Paulo at UTC-3) and notifies on Telegram if a run fails.
+In production, `.github/workflows/monitor-flights.yml` runs the collections (03h, 09h, 15h and 21h UTC, which is 00h, 06h, 12h and 18h in São Paulo at UTC-3) and notifies on Telegram if a run fails.
 
 The queue is optional. To enable it, run the migrations, set `QUEUE_CONNECTION=database`, and keep a worker running:
 

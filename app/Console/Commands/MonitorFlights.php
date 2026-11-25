@@ -47,9 +47,10 @@ final class MonitorFlights extends Command
 
     private function runMonitor(MonitoringOrchestrator $monitor, TelegramNotifier $telegram, FailureClassifier $failures, string $provider): int
     {
-        $timezone = config('flights.timezone');
-        $hour = now($timezone)->hour;
-        $slot = now($timezone)->format('Y-m-d-').($hour < 12 ? '06' : ($hour < 18 ? '12' : '18'));
+        $now = now(config('flights.timezone'));
+        $hours = collect(config('flights.monitor_hours', [0, 6, 12, 18]))->map(fn ($hour) => (int) $hour)->sort()->values();
+        $slotHour = $hours->filter(fn (int $hour) => $hour <= $now->hour)->last() ?? $hours->first();
+        $slot = $now->format('Y-m-d-').'-'.str_pad((string) $slotHour, 2, '0', STR_PAD_LEFT);
         $run = MonitoringRun::where('slot', $slot)->first();
         if ($run?->status === 'completed' && ! $this->option('force')) {
             $this->info('Janela já executada.');
@@ -73,7 +74,8 @@ final class MonitorFlights extends Command
             $count = $monitor->run($run, $flightProvider);
             $run->update(['completed_at' => now(), 'status' => 'completed', 'request_count' => $count, 'metrics' => $monitor->metrics()]);
             Log::info('flight_monitor.run.completed', ['monitoring_run_id' => $run->id, 'provider' => $provider, 'slot' => $slot, 'duration_ms' => (int) ((microtime(true) - $startedAt) * 1000), 'metrics' => $monitor->metrics()]);
-            if ($provider === 'ignav' && ($this->option('digest') === 'yes' || ($this->option('digest') === 'auto' && str_ends_with($slot, '-06')))) {
+            $digestHour = (int) str(config('flights.digest_time', '06:00'))->before(':');
+            if ($provider === 'ignav' && ($this->option('digest') === 'yes' || ($this->option('digest') === 'auto' && $slotHour === $digestHour))) {
                 $telegram->sendDigest($run);
             }
             $this->info("Monitoramento concluído: {$count} observações.");

@@ -6,7 +6,7 @@ Este guia usa Vercel para a aplicação web, Neon para PostgreSQL e GitHub Actio
 
 - **Vercel:** aplicação Laravel, autenticação, páginas Inertia/Vue e assets compilados.
 - **Neon:** PostgreSQL persistente. A aplicação web usa conexão com pool; migrations usam a conexão direta.
-- **GitHub Actions:** coleta real às 06h, 12h e 18h de São Paulo; reconciliação e retenção do histórico antes de cada janela e alerta Telegram caso o workflow falhe.
+- **GitHub Actions:** coleta real às 00h, 06h, 12h e 18h de São Paulo; reconciliação e retenção do histórico antes de cada janela e alerta Telegram caso o workflow falhe.
 - **GitHub Actions:** backup semanal PostgreSQL, salvo como artefato privado de retenção curta.
 
 Não dependa do processo web da Vercel para cron ou worker: Functions não são processos persistentes.
@@ -98,7 +98,7 @@ Após cada publicação relevante:
 
 ## Coletas, orçamento e falhas
 
-As coletas acontecem em 06h, 12h e 18h em `America/Sao_Paulo` — 09h, 15h e 21h UTC no GitHub Actions. O resumo automático é enviado na janela das 06h.
+As coletas acontecem em 00h, 06h, 12h e 18h em `America/Sao_Paulo` — 03h, 09h, 15h e 21h UTC no GitHub Actions. O resumo automático é enviado na janela das 06h.
 
 Cada chamada Ignav é reservada antes da requisição. Pesquisas podem ter limite diário próprio e estratégia econômica, padrão ou prioridade; o Dashboard prevê as chamadas por origem e modo de datas antes da rodada. Ao atingir o limite, a rota é pulada sem ser pausada. Chamadas interrompidas são reconciliadas de forma conservadora e continuam contabilizadas como potencialmente cobradas.
 
