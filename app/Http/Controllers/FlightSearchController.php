@@ -66,6 +66,11 @@ final class FlightSearchController extends Controller
 
     public function destroy(FlightSearch $flightSearch)
     {
+        return $this->archive($flightSearch);
+    }
+
+    public function archive(FlightSearch $flightSearch)
+    {
         $this->owned($flightSearch);
         $flightSearch->update(['archived_at' => now(), 'is_active' => false]);
 
