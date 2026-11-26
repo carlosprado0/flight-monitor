@@ -74,7 +74,7 @@ final class MonitorFlights extends Command
             $count = $monitor->run($run, $flightProvider);
             $run->update(['completed_at' => now(), 'status' => 'completed', 'request_count' => $count, 'metrics' => $monitor->metrics()]);
             Log::info('flight_monitor.run.completed', ['monitoring_run_id' => $run->id, 'provider' => $provider, 'slot' => $slot, 'duration_ms' => (int) ((microtime(true) - $startedAt) * 1000), 'metrics' => $monitor->metrics()]);
-            $digestHour = (int) str(config('flights.digest_time', '06:00'))->before(':');
+            $digestHour = (int) str(config('flights.digest_time', '06:00'))->before(':')->toString();
             if ($provider === 'ignav' && ($this->option('digest') === 'yes' || ($this->option('digest') === 'auto' && $slotHour === $digestHour))) {
                 $telegram->sendDigest($run);
             }

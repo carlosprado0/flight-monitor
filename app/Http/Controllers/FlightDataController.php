@@ -80,10 +80,19 @@ final class FlightDataController extends Controller
 
     public function shared(string $token)
     {
-        $result = FlightSearchResult::where('share_token', $token)->where(fn ($query) => $query->whereNull('share_expires_at')->orWhere('share_expires_at', '>', now()))->firstOrFail();
+        $result = FlightSearchResult::where('share_token', $token)->where(fn ($query) => $query->whereNull('share_expires_at')->orWhere('share_expires_at', '>', now()))->first();
+        if (! $result) {
+            return response()->view('shared-unavailable', [], 404);
+        }
+        $details = $this->details($result);
+        $details->unsetRelation('search');
+        $details->makeHidden(['share_token', 'flight_search_id']);
+        $decision = $details->decision;
+        unset($decision['target_brl'], $decision['distance_to_target_brl']);
+        $details->setAttribute('decision', $decision);
 
         return Inertia::render('Flights/Show', [
-            'result' => $this->details($result),
+            'result' => $details,
             'bookingStatus' => null,
             'publicView' => true,
         ]);
@@ -145,13 +154,13 @@ final class FlightDataController extends Controller
         ]);
         $prices = $result->observations()->whereNotNull('total_price_brl');
         $first = (clone $prices)->oldest('fetched_at')->first();
-        $latest = (clone $prices)->latest('fetched_at')->first();
+        $latest = $result->observations->first();
         $lowest = (clone $prices)->min('total_price_brl');
         $average = (clone $prices)->where('fetched_at', '>=', now()->subDays(30))->avg('total_price_brl');
         $result->setAttribute('price_stats', [
             'lowest_brl' => $lowest,
             'latest_brl' => $latest?->total_price_brl,
-            'variation_from_first_pct' => $first?->total_price_brl > 0 && $latest ? round((($latest->total_price_brl - $first->total_price_brl) / $first->total_price_brl) * 100, 1) : null,
+            'variation_from_first_pct' => $first?->total_price_brl > 0 && $latest?->total_price_brl !== null ? round((($latest->total_price_brl - $first->total_price_brl) / $first->total_price_brl) * 100, 1) : null,
         ]);
         $target = $result->search->target_price_brl;
         $result->setAttribute('decision', ['current_brl' => $latest?->total_price_brl, 'lowest_brl' => $lowest, 'average_recent_brl' => $average, 'target_brl' => $target, 'distance_to_target_brl' => $target && $latest?->total_price_brl !== null ? $latest->total_price_brl - $target : null]);

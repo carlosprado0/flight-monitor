@@ -24,6 +24,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/flights/{result}/booking-links', [FlightDataController::class, 'bookingLinks'])->middleware('throttle:10,1')->name('flights.booking-links');
     Route::get('/flights/{result}', [FlightDataController::class, 'show'])->name('flights.show');
     Route::get('/settings', SettingsController::class)->name('settings');
+    Route::post('/settings/telegram-test', [SettingsController::class, 'testTelegram'])->middleware('throttle:3,1')->name('settings.telegram-test');
     Route::get('/monitoring', [DashboardController::class, 'monitoring'])->name('monitoring');
 });
 require __DIR__.'/auth.php';

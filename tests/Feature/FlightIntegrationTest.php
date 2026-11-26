@@ -30,9 +30,11 @@ final class FlightIntegrationTest extends TestCase
         [$user, $result] = $this->createResult();
 
         $this->actingAs($user)->get("/flights/{$result->id}")->assertOk();
-        $this->withHeader('X-Inertia', 'true')->get('/shared/flights/'.$result->ensureShareToken())
+        $this->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => (new \Inertia\Middleware)->version(request())])->get('/shared/flights/'.$result->ensureShareToken())
             ->assertOk()
-            ->assertSee('example.test/reserva');
+            ->assertJsonPath('props.result.itinerary.booking_url', 'https://example.test/reserva')
+            ->assertJsonMissingPath('props.result.search')
+            ->assertJsonMissingPath('props.result.share_token');
     }
 
     public function test_owner_can_revoke_a_public_flight_link(): void
@@ -49,7 +51,14 @@ final class FlightIntegrationTest extends TestCase
         [$user, $result] = $this->createResult();
         $result->update(['share_token' => $result->ensureShareToken(), 'share_expires_at' => now()->subMinute()]);
 
-        $this->get('/shared/flights/'.$result->share_token)->assertNotFound();
+        $this->get('/shared/flights/'.$result->share_token)->assertNotFound()->assertSee('Este link não está disponível');
+    }
+
+    public function test_public_offer_renders_share_metadata_without_private_search_data(): void
+    {
+        [, $result] = $this->createResult();
+        $this->get('/shared/flights/'.$result->ensureShareToken())
+            ->assertOk()->assertSee('property="og:title"', false)->assertSee('BSB → DUB');
     }
 
     public function test_dashboard_loads_with_the_pooled_database_configuration(): void
@@ -58,6 +67,84 @@ final class FlightIntegrationTest extends TestCase
         config()->set('database.connections.pgsql.options', []);
 
         $this->actingAs($user)->get('/dashboard')->assertOk();
+    }
+
+    public function test_archived_search_can_be_restored_via_inertia(): void
+    {
+        [$user, $result] = $this->createResult();
+        $result->search->update(['archived_at' => now(), 'is_active' => false]);
+
+        $this->actingAs($user)->withHeader('X-Inertia', 'true')
+            ->patch('/searches/'.$result->flight_search_id.'/restore')
+            ->assertStatus(303)->assertRedirect('/searches');
+        $this->assertDatabaseHas('flight_searches', ['id' => $result->flight_search_id, 'archived_at' => null, 'is_active' => true]);
+    }
+
+    public function test_undoing_archive_restores_the_previous_paused_state(): void
+    {
+        [$user, $result] = $this->createResult();
+        $result->search->update(['archived_at' => now(), 'is_active' => false]);
+
+        $this->actingAs($user)->withHeader('X-Inertia', 'true')
+            ->patch('/searches/'.$result->flight_search_id.'/restore', ['is_active' => false])
+            ->assertStatus(303);
+        $this->assertDatabaseHas('flight_searches', ['id' => $result->flight_search_id, 'archived_at' => null, 'is_active' => false]);
+    }
+
+    public function test_search_list_uses_latest_price_for_each_itinerary(): void
+    {
+        [$user, $result] = $this->createResult();
+        $run = MonitoringRun::create(['origin' => 'test', 'slot' => 'list-latest', 'started_at' => now(), 'status' => 'completed', 'provider' => 'fake']);
+        $this->observe($result, $run, 3000);
+        $result->observations()->update(['fetched_at' => now()->subHour()]);
+        $this->observe($result, $run, 4500);
+
+        $this->actingAs($user)->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => (new \Inertia\Middleware)->version(request())])->get('/searches')
+            ->assertOk()->assertJsonPath('props.searches.data.0.best_current_price_brl', '4500.00');
+    }
+
+    public function test_fake_monitor_completes_with_automatic_digest_configuration(): void
+    {
+        config()->set('flights.digest_time', '06:00');
+
+        $this->assertSame(0, \Illuminate\Support\Facades\Artisan::call('flights:monitor', ['--provider' => 'fake', '--digest' => 'auto', '--force' => true]));
+    }
+
+    public function test_telegram_test_is_sent_only_when_requested_by_owner(): void
+    {
+        [$user] = $this->createResult();
+        config()->set('flights.telegram.token', 'test-token');
+        config()->set('flights.telegram.chat_id', 'test-chat');
+        Http::fake(['api.telegram.org/*' => Http::response(['ok' => true])]);
+
+        $this->actingAs($user)->post('/settings/telegram-test')->assertRedirect('/settings')->assertSessionHas('telegram_test', 'sent');
+        Http::assertSentCount(1);
+    }
+
+    public function test_dashboard_does_not_show_an_old_price_when_the_latest_is_above_target(): void
+    {
+        [$user, $result] = $this->createResult();
+        $result->search->update(['target_price_brl' => 4500]);
+        $run = MonitoringRun::create(['origin' => 'test', 'slot' => 'dashboard-latest', 'started_at' => now(), 'status' => 'completed', 'provider' => 'ignav']);
+        $this->observe($result, $run, 4000);
+        $result->observations()->update(['fetched_at' => now()->subHour()]);
+        $this->observe($result, $run, 5000);
+
+        $this->actingAs($user)->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => (new \Inertia\Middleware)->version(request())])->get('/dashboard')
+            ->assertOk()->assertJsonCount(0, 'props.offers');
+    }
+
+    public function test_dashboard_trend_contains_latest_confirmed_price_for_each_day(): void
+    {
+        [$user, $result] = $this->createResult();
+        $run = MonitoringRun::create(['origin' => 'test', 'slot' => 'dashboard-trend', 'started_at' => now(), 'status' => 'completed', 'provider' => 'fake']);
+        $this->observe($result, $run, 4000);
+        $result->observations()->update(['fetched_at' => now()->subDay()]);
+        $this->observe($result, $run, 3500);
+
+        $this->actingAs($user)->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => (new \Inertia\Middleware)->version(request())])->get('/dashboard')
+            ->assertOk()->assertJsonCount(2, 'props.offers.0.recent_prices')
+            ->assertJsonPath('props.offers.0.recent_prices.1.total_price_brl', '3500.00');
     }
 
     public function test_flights_default_to_offers_at_or_below_the_search_target(): void
@@ -75,10 +162,10 @@ final class FlightIntegrationTest extends TestCase
         $aboveTarget = FlightSearchResult::create(['flight_search_id' => $withinTarget->flight_search_id, 'flight_itinerary_id' => $aboveTargetItinerary->id, 'last_seen_at' => now()]);
         $this->observe($aboveTarget, $run, 5500);
 
-        $this->actingAs($user)->withHeader('X-Inertia', 'true')->get('/flights')
+        $this->actingAs($user)->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => (new \Inertia\Middleware)->version(request())])->get('/flights')
             ->assertOk()
             ->assertJsonPath('props.results.total', 1);
-        $this->actingAs($user)->withHeader('X-Inertia', 'true')->get('/flights?show_above_target=1')
+        $this->actingAs($user)->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => (new \Inertia\Middleware)->version(request())])->get('/flights?show_above_target=1')
             ->assertOk()
             ->assertJsonPath('props.results.total', 2);
     }

@@ -12,7 +12,13 @@ final class FlightSearchController extends Controller
     {
         $archived = request()->boolean('archived');
 
-        return Inertia::render('Searches/Index', ['searches' => request()->user()->searches()->with('origins')->when($archived, fn ($query) => $query->whereNotNull('archived_at'), fn ($query) => $query->whereNull('archived_at'))->latest()->paginate(15)->withQueryString(), 'archived' => $archived]);
+        $searches = request()->user()->searches()->with('origins')
+            ->select('flight_searches.*')
+            ->selectRaw('(select min((select total_price_brl from flight_price_observations where flight_search_result_id = flight_search_results.id order by fetched_at desc, id desc limit 1)) from flight_search_results where flight_search_results.flight_search_id = flight_searches.id) as best_current_price_brl')
+            ->when($archived, fn ($query) => $query->whereNotNull('archived_at'), fn ($query) => $query->whereNull('archived_at'))
+            ->latest()->paginate(15)->withQueryString();
+
+        return Inertia::render('Searches/Index', ['searches' => $searches, 'archived' => $archived]);
     }
 
     public function create()
@@ -88,7 +94,8 @@ final class FlightSearchController extends Controller
     public function restore(FlightSearch $flightSearch)
     {
         $this->owned($flightSearch);
-        $flightSearch->update(['archived_at' => null, 'is_active' => true]);
+        $data = request()->validate(['is_active' => ['sometimes', 'boolean']]);
+        $flightSearch->update(['archived_at' => null, 'is_active' => $data['is_active'] ?? true]);
 
         return redirect()->route('searches.index');
     }
