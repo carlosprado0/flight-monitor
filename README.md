@@ -1,58 +1,41 @@
 # ✈️ Flight Monitor
 
-A personal flight price monitor. It tracks fares on the routes and dates I care about, keeps the full price history, converts everything to BRL using the Central Bank's PTAX rate, and notifies me on Telegram when a price rule is hit.
+[Leia em português](README.pt.md)
 
-I built it to stop checking flight sites by hand while planning a move from Brazil to Dublin in 2027. It is a single-user tool and it never buys tickets: fares and booking links are whatever the provider returned at collection time.
-
-<!-- TODO: dashboard screenshot (price history chart) -->
-<!-- TODO: Telegram screenshot (daily digest + price alert with the offer button) -->
+Personal, single-user flight-fare monitor. It collects real fares through Ignav, keeps a price history in BRL, and sends Telegram alerts when an opportunity matches the configured rules. It never purchases tickets; price and availability must always be confirmed at the booking provider.
 
 ## Highlights
 
-- **Flexible searches:** multiple origins, one destination, exact or flexible dates, stop limits, passengers, airline/OTA preferences.
-- **Price history:** chart, lowest price ever seen, and change since the first collection.
-- **Smart alerts:** target price and percentage drop, with deduplication and cooldown.
-- **Telegram:** daily digest and price alerts, each with a button that opens the offer detail.
-- **Shareable offers:** public, revocable links per flight.
-- **Flight filters** by price, stops, airline and departure time.
-- **Cost protection:** daily call limit per search, even with several origins; every paid call is reserved before it is made.
-- **Collection planning:** economic, standard, and priority searches are ordered before each run and the Dashboard previews their expected request cost.
-- **Data quality:** fare state, original currency, PTAX conversion metadata, source, and collection time are visible on each offer.
-- **Resilience:** audited API calls per search and origin, conservative reconciliation of interrupted runs, and automatic pause of a search after consecutive failures (with a Telegram notice).
+- Flexible searches: multiple origins, fixed or monthly dates, stop limit, passengers and travel preferences.
+- Per-search priority, selected collection windows, daily request limits and temporary alert muting.
+- Price history with current, lowest, highest and recent-average price context.
+- Telegram alerts for target price, percentage drop, new historical low and relevant itinerary changes.
+- Dashboard, flight filters, booking links when supplied by the provider, and revocable public offer links.
+- Budget protection, call audit, conservative reconciliation and automatic pause after repeated route failures.
+- GitHub Actions for scheduled collection, CI, migrations and weekly private backup artifacts.
+
+## Stack
+
+PHP **8.4+**, Laravel 13, Inertia.js 2, Vue 3, Vite, Chart.js, PostgreSQL 16, Neon, Ignav API, Telegram Bot API, Vercel and GitHub Actions.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    GH[GitHub Actions<br/>00h / 06h / 12h / 18h BRT] --> MON[flights:monitor]
-    MON --> BUD[Budget guard<br/>reserve before call]
-    BUD --> PRV{Flight provider}
-    PRV --> IGN[Ignav]
-    PRV --> FAKE[Fake provider<br/>offline demo]
-    MON --> FX[PTAX to BRL]
+    GH[GitHub Actions] --> MON[flights:monitor]
+    MON --> BUD[Daily budget guard]
+    BUD --> IGN[Ignav]
     MON --> DB[(PostgreSQL / Neon)]
-    MON --> ALR[Alert rules<br/>target price, % drop]
-    ALR --> TG[Telegram bot]
-    DB --> WEB[Dashboard<br/>Laravel + Inertia + Vue]
+    MON --> ALR[Alert evaluator]
+    ALR --> TG[Telegram]
+    DB --> WEB[Laravel + Inertia + Vue]
 ```
 
-### Engineering decisions
+Scheduled production collections run at **00h, 06h, 12h and 18h** in `America/Sao_Paulo`. A search may restrict itself to one or more of those windows; otherwise it participates in every window.
 
-- **Spend control first.** Paid API calls are the main risk, so each call is reserved against a daily budget before it leaves the app. Flexible searches can use more than one call per origin (calendar first, then the exact fare); hitting the search limit blocks new calls for that route without pausing the search.
-- **Conservative reconciliation.** Interrupted calls keep their reservation until reconciled, because a call that started may have been billed. A scheduled command (`flights:reconcile-budget`) cleans these up without refunding credits the provider has not confirmed.
-- **History without unlimited growth.** Detailed observations are kept for a configurable period; older non-alert observations become daily min/max/average summaries.
-- **Failure isolation.** A route-specific failure increments a consecutive-failure counter and eventually pauses that search. A missing budget or an invalid credential is treated as a global run failure, not as a route failure.
-- **Provider abstraction.** Flight APIs change plans or disappear (Amadeus Self-Service shut down in 2026). The data source sits behind an interface, and a fake provider lets the whole pipeline run offline.
-- **Safe by default.** Real requests are disabled until explicitly enabled, and secrets never go to logs or the repository.
-- **Revocable sharing.** Public flight links use random tokens and can be revoked at any time.
+## Local setup
 
-## Tech stack
-
-PHP 8.3+, Laravel 13, Inertia.js 2, Vue 3, Vite, Chart.js, PostgreSQL 16 (local) / Neon (production), Ignav API, Telegram Bot API, Vercel (web app), GitHub Actions (scheduled collection, CI, weekly database backup).
-
-## Try it locally (no credentials needed)
-
-Requirements: PHP with the `xml`, `pgsql`, `mbstring` and `zip` extensions, Composer, Node.js and Docker.
+Requirements: PHP 8.4+ with `xml`, `pgsql`, `mbstring` and `zip`; Composer; Node.js; Docker.
 
 ```bash
 cp .env.example .env
@@ -64,14 +47,14 @@ php artisan migrate
 php artisan owner:create you@example.com --name="Your Name"
 ```
 
-Then, in separate terminals:
+Start the application in separate terminals:
 
 ```bash
 php artisan serve
 npm run dev
 ```
 
-Open `http://127.0.0.1:8000`, sign in, create a search, and generate demo data with the fake provider (no network, no alerts):
+Use the offline provider to validate the entire local flow without spending API calls:
 
 ```bash
 php artisan flights:monitor --provider=fake
@@ -79,125 +62,76 @@ php artisan flights:monitor --provider=fake
 
 ## Configuration
 
-`.env` is local and must never be committed. Use `.env.example` as the reference, and keep tokens, keys, connection URLs and chat IDs out of commits, issues and public logs.
+Never commit `.env`. Use `.env.example` as the source of variable names.
 
-| Variable | Purpose |
+| Variable group | Purpose |
 | --- | --- |
 | `APP_*`, `LOG_*` | App identity, URL, timezone and logging |
-| `DB_*`, `DATABASE_URL`, `DATABASE_URL_UNPOOLED` | PostgreSQL connection (on Neon, use the direct URL for migrations) |
-| `DB_EMULATE_PREPARES` | Compatibility with Neon's pooled connection |
-| `SESSION_*`, `CACHE_STORE` | Session and cache |
-| `QUEUE_CONNECTION`, `DB_QUEUE_*` | Queue driver (keep `sync` if there is no permanent worker) |
-| `FLIGHT_PROVIDER`, `FLIGHT_MONITOR_TIMEZONE` | Active provider and monitoring timezone |
-| `IGNAV_*` | API key, explicit opt-in for real requests, and consumption limits |
-| `TELEGRAM_*` | Bot credentials and destination chat |
-| `TELEGRAM_WEBHOOK_SECRET` | Secret used only by the authenticated Telegram command webhook |
-| `FLIGHT_DAILY_DIGEST_TIME`, `FLIGHT_ALERT_COOLDOWN_HOURS` | Digest time and alert deduplication window |
-| `FLIGHT_FAILURE_PAUSE_THRESHOLD` | Consecutive failures before a search is paused |
-| `FLIGHT_PRICE_DETAIL_RETENTION_DAYS` | Days of detailed price observations retained before daily consolidation |
+| `DB_*`, `DATABASE_URL`, `DATABASE_URL_UNPOOLED` | PostgreSQL/Neon connection; use the unpooled URL for migrations and backups |
+| `SESSION_*`, `CACHE_STORE`, `QUEUE_CONNECTION` | Local/session/cache/queue behaviour |
+| `FLIGHT_PROVIDER`, `FLIGHT_MONITOR_TIMEZONE` | Provider and monitoring timezone |
+| `IGNAV_*` | Explicit real-query opt-in, API key, quota and timeout |
+| `TELEGRAM_*` | Bot, destination chat and authenticated command webhook |
+| `FLIGHT_DAILY_DIGEST_TIME`, `FLIGHT_ALERT_COOLDOWN_HOURS` | Digest window and alert deduplication cooldown |
+| `FLIGHT_FAILURE_PAUSE_THRESHOLD`, `FLIGHT_MONITOR_LOCK_SECONDS` | Failure pause threshold and concurrent-run lock |
+| `FLIGHT_HEALTH_MAX_LAST_SUCCESS_HOURS`, `FLIGHT_MONITOR_STALE_AFTER_HOURS` | Health and stale-collection thresholds |
+| `FLIGHT_PRICE_DETAIL_RETENTION_DAYS` | Detailed-price retention before daily aggregation |
+| `FLIGHT_BACKUP_LAST_SUCCESS_AT` | Optional manually verified backup timestamp |
 
-### Enabling real data
+### Real data
 
-1. Set a valid Ignav key, explicitly enable real requests, and set a daily limit that matches your account.
-2. Start a conversation with your Telegram bot and verify the setup:
+Enable real collection only after configuring the Ignav and Telegram variables. Then verify Telegram explicitly:
 
-   ```bash
-   php artisan telegram:test --confirm
-   ```
+```bash
+php artisan telegram:test --confirm
+```
 
 ## Commands
 
 ```bash
-# No network, nothing is written.
+# Safety and diagnostics: does not call Ignav.
+php artisan flights:diagnose
+php artisan flights:diagnose --telegram
+
+# Monitoring.
 php artisan flights:monitor --dry-run
-
-# Demo with fictional data; never sends alerts.
 php artisan flights:monitor --provider=fake
-
-# Real collection, with the digest sent automatically in the 06h window.
 php artisan flights:monitor --provider=ignav --digest=auto
-
-# Force a digest on a manual run.
 php artisan flights:monitor --provider=ignav --digest=yes --force
 
-# Queue a collection on the configured queue driver.
-php artisan flights:monitor --provider=ignav --digest=auto --queued
-
-# Conservatively reconcile old interrupted reservations.
+# Budget, retention and notification recovery.
 php artisan flights:reconcile-budget
-
-# Record the total shown in the Ignav dashboard for a given day.
-php artisan flights:reconcile-provider-usage 42 --date=2026-11-23
-
-# Consolidate old non-alert observations into daily price summaries.
+php artisan flights:reconcile-provider-usage 42 --date=YYYY-MM-DD
 php artisan flights:retain-history
+php artisan telegram:retry-failed
 
-# Quality checks.
+# Database and quality checks.
+php artisan migrations:check
 composer lint
 composer test
 npm run build
 ```
 
-> Do not interrupt a real collection with `Ctrl+C`: a call that already started may have been billed and stays reserved until reconciliation.
+Do not interrupt a real collection with `Ctrl+C`: a request that already started can be billable and remains conservatively reserved until reconciliation.
 
-### Telegram commands
+## Alerts and collection rules
 
-With `TELEGRAM_WEBHOOK_SECRET` configured, point the Bot API webhook to `/telegram/webhook` using that same secret token. The owner chat can then use `/status`, `/pesquisas`, `/pausar ID` and `/retomar ID`. Failed alert deliveries retry at most three times and never retry a message already marked as sent.
+- A target-price alert is sent when the latest BRL fare is at or below the search target.
+- A percentage-drop alert requires a valid previous price and respects the configured threshold.
+- A historical-low alert is emitted only when the fare is strictly lower than previous observations for that result.
+- An itinerary-change alert identifies a relevant change in stops, duration or airline codes.
+- Alerts are deduplicated inside the cooldown window. `silent` or a future `muted_until` suppresses immediate alerts while collection continues.
+- The planner distributes remaining daily quota over the remaining windows and favours searches with fewer calls today, then their explicit priority.
 
-## Scheduling and queue
+## Production
 
-Scheduled events run in the configured timezone (`America/Sao_Paulo` by default):
+1. Configure the production environment variables in Vercel.
+2. Store the required values as GitHub Actions repository secrets for monitor, migration and backup workflows.
+3. Run `.github/workflows/migrate-production.yml` manually after every new migration; it requires the `MIGRATE` confirmation.
+4. Confirm `/health`, login, Dashboard and a flight detail page after deployment.
+5. Use `.github/workflows/monitor-flights.yml` for scheduled runs; GitHub Actions schedules are best-effort and may be delayed.
 
-| Time | Action |
-| --- | --- |
-| 05h, 11h, 17h | Reconcile pending reservations |
-| 04h30 | Consolidate old detailed price observations |
-| 00h, 06h, 12h, 18h | Collect flights (the 06h run also sends the daily digest) |
-
-For continuous local execution use `php artisan schedule:work`, or a cron entry on a traditional server:
-
-```cron
-* * * * * cd /path/to/flight-monitor && php artisan schedule:run >> /dev/null 2>&1
-```
-
-In production, `.github/workflows/monitor-flights.yml` runs the collections (03h, 09h, 15h and 21h UTC, which is 00h, 06h, 12h and 18h in São Paulo at UTC-3) and notifies on Telegram if a run fails.
-
-The queue is optional. To enable it, run the migrations, set `QUEUE_CONNECTION=database`, and keep a worker running:
-
-```bash
-php artisan queue:work --tries=2 --timeout=840
-```
-
-On Vercel and GitHub Actions keep `QUEUE_CONNECTION=sync` unless there is a persistent worker.
-
-## Data model
-
-| Tables | Purpose |
-| --- | --- |
-| `flight_searches`, `flight_search_origins` | Monitoring rules and their origins |
-| `flight_itineraries`, `flight_search_results`, `flight_price_observations`, `flight_price_daily_summaries` | Offers, per-search results, detailed and consolidated price history |
-| `api_budgets`, `provider_api_usages` | Daily budget and per-search/origin call audit |
-| `monitoring_runs` | Status, metrics, failures and offer counts per cycle |
-| `price_alerts`, `notification_logs` | Alert deduplication and message tracking |
-| `jobs`, `failed_jobs` | Optional database queue |
-
-The dashboard shows per-route consumption only for calls made after the migration that added the search/origin link; older records are preserved without that classification.
-
-## Production: Neon, Vercel and GitHub Actions
-
-1. Set the production variables on Vercel, including `APP_URL`, `APP_KEY`, `DATABASE_URL`, session, Ignav and Telegram.
-2. For production migrations, use the manual `.github/workflows/migrate-production.yml` workflow and enter `MIGRATE` as confirmation. It uses Neon's direct connection and checks for pending migrations.
-3. If needed, the equivalent local command uses Neon's direct connection:
-
-   ```bash
-   flight_monitor_direct_url="$(sed -n 's/^DATABASE_URL_UNPOOLED=//p' .env | head -n 1)"
-   DATABASE_URL="$flight_monitor_direct_url" php artisan migrate --force
-   ```
-
-4. Add the secrets used by `.github/workflows/monitor-flights.yml`, plus `DATABASE_URL_UNPOOLED` for the weekly backup and migration workflow.
-5. Deploy and confirm `/health`, login, the dashboard and a flight page before enabling new collections.
-
-`.github/workflows/backup-database.yml` creates a weekly backup as a private artifact with short retention. Download and keep important copies somewhere safe.
+The weekly backup workflow creates a private artifact. Restore instructions are in [docs/BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md).
 
 ## Testing
 
@@ -205,16 +139,16 @@ The dashboard shows per-route consumption only for calls made after the migratio
 composer lint
 composer test
 npm run build
+
+# Requires the local PostgreSQL configured in .env.
+CACHE_STORE=array SESSION_DRIVER=array php vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php --group integration tests
 ```
 
-CI runs integration tests against an isolated PostgreSQL and a mocked Ignav, with no real credentials. They cover authentication, public links and revocation, the budget, reconciliation, and the provider response format.
+CI runs unit checks, an isolated PostgreSQL integration suite, the frontend build, migrations and formatting checks. No real Ignav request is made during CI.
 
-## Known limitations
+## Operational limits
 
-- GitHub Actions may delay or disable schedules after inactivity and has no cron SLA.
-- The budget is deliberately conservative: interrupted calls do not return credits without provider confirmation.
-- Public links use random tokens and can be revoked, but anyone who receives a link can view that flight while it is active.
-- Availability and final prices must always be confirmed with the airline or agency.
-- Two-factor authentication for GitHub, Vercel and Neon is an account-level manual step; enable it before relying on production automation.
-
-<!-- TODO: add LICENSE -->
+- The Ignav quota is intentionally protected conservatively.
+- A provider timeout or temporary outage can still make one scheduled run fail; inspect Monitoring and the GitHub Actions run before forcing another collection.
+- Public offer links are revocable but are visible to anyone holding an active link.
+- Final price, baggage and availability are always confirmed at the airline or agency.
