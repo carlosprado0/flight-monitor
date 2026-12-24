@@ -5,7 +5,19 @@ jobs:
   test:
     runs-on: ubuntu-latest
     services:
-      postgres: {image: postgres:16, env: {POSTGRES_DB: flight_monitor, POSTGRES_USER: flight_monitor, POSTGRES_PASSWORD: flight_monitor}, ports: ['5432:5432'], options: >- --health-cmd "pg_isready -U flight_monitor" --health-interval 10s --health-timeout 5s --health-retries 5}
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: flight_monitor
+          POSTGRES_USER: flight_monitor
+          POSTGRES_PASSWORD: flight_monitor
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U flight_monitor"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env: {APP_ENV: testing, DB_CONNECTION: pgsql, DB_HOST: 127.0.0.1, DB_DATABASE: flight_monitor, DB_USERNAME: flight_monitor, DB_PASSWORD: flight_monitor, FLIGHT_PROVIDER: fake, IGNAV_ENABLE_REAL_REQUESTS: 'false'}
     steps:
       - uses: actions/checkout@v4
