@@ -18,7 +18,7 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-    env: {APP_ENV: testing, DB_CONNECTION: pgsql, DB_HOST: 127.0.0.1, DB_DATABASE: flight_monitor, DB_USERNAME: flight_monitor, DB_PASSWORD: flight_monitor, FLIGHT_PROVIDER: fake, IGNAV_ENABLE_REAL_REQUESTS: 'false'}
+    env: {APP_ENV: testing, APP_URL: http://localhost, DB_CONNECTION: pgsql, DB_HOST: 127.0.0.1, DB_DATABASE: flight_monitor, DB_USERNAME: flight_monitor, DB_PASSWORD: flight_monitor, FLIGHT_PROVIDER: fake, IGNAV_ENABLE_REAL_REQUESTS: 'false'}
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
