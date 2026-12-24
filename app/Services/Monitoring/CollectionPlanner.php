@@ -4,6 +4,7 @@ namespace App\Services\Monitoring;
 
 use App\Models\FlightPriceObservation;
 use App\Models\FlightSearch;
+use App\Models\ProviderApiUsage;
 use App\Services\Budget\ApiUsageLimiter;
 use Illuminate\Support\Collection;
 
@@ -39,10 +40,13 @@ final class CollectionPlanner
     public function preview(ApiUsageLimiter $limiter): array
     {
         $searches = $this->searches();
+        $window = $this->windowPlan($limiter);
 
         return [
             'available' => $limiter->availableToday(),
             'estimated' => $searches->sum(fn (FlightSearch $search) => $this->estimate($search)),
+            'current_window' => $window,
+            'windows' => $this->windows($limiter->availableToday()),
             'searches' => $searches->map(fn (FlightSearch $search, int $index) => [
                 'id' => $search->id,
                 'name' => $search->name,
@@ -52,6 +56,89 @@ final class CollectionPlanner
                 'priority' => $index + 1,
             ])->all(),
         ];
+    }
+
+    /** @return Collection<int, FlightSearch> */
+    public function searchesForCurrentWindow(ApiUsageLimiter $limiter): Collection
+    {
+        $ordered = $this->searches();
+        $plan = $this->windowPlan($limiter);
+        if ($plan['allowance'] < 1) {
+            return collect();
+        }
+        $usedToday = ProviderApiUsage::query()
+            ->whereDate('requested_at', today())
+            ->whereIn('flight_search_id', $ordered->pluck('id'))
+            ->selectRaw('flight_search_id, sum(reserved_units) as requests')
+            ->groupBy('flight_search_id')
+            ->pluck('requests', 'flight_search_id');
+        $ordered = $ordered->sortBy(fn (FlightSearch $search) => [(int) ($usedToday[$search->id] ?? 0), $search->created_at])->values();
+        $reserved = 0;
+
+        $selected = $ordered->filter(function (FlightSearch $search) use (&$reserved, $plan): bool {
+            $estimate = $this->estimate($search);
+            if ($reserved + $estimate > $plan['allowance']) {
+                return false;
+            }
+            $reserved += $estimate;
+
+            return true;
+        })->values();
+
+        // A pesquisa mensal custa duas chamadas. Quando a divisão justa deixa
+        // apenas uma chamada para a janela, executar nenhuma consulta o dia
+        // inteiro seria pior do que usar a menor unidade de trabalho possível.
+        if ($selected->isEmpty() && $ordered->isNotEmpty()) {
+            $first = $ordered->first();
+            if ($this->estimate($first) <= $limiter->availableToday()) {
+                return collect([$first]);
+            }
+        }
+
+        return $selected;
+    }
+
+    /** @return array{allowance:int, remaining_windows:int, slot:string} */
+    public function windowPlan(ApiUsageLimiter $limiter): array
+    {
+        $now = now(config('flights.timezone'));
+        $hours = $this->hours();
+        $slotHour = $hours->filter(fn (int $hour) => $hour <= $now->hour)->last() ?? $hours->first();
+        $remaining = max(1, $hours->filter(fn (int $hour) => $hour >= $slotHour)->count());
+        $available = $limiter->availableToday();
+
+        return [
+            'allowance' => min($available, (int) ceil($available / $remaining)),
+            'remaining_windows' => $remaining,
+            'slot' => str_pad((string) $slotHour, 2, '0', STR_PAD_LEFT).':00',
+        ];
+    }
+
+    /** @return array<int, array{slot:string, allowance:int, is_current:bool}> */
+    private function windows(int $available): array
+    {
+        $now = now(config('flights.timezone'));
+        $hours = $this->hours();
+        $currentHour = $hours->filter(fn (int $hour) => $hour <= $now->hour)->last() ?? $hours->first();
+        $future = $hours->filter(fn (int $hour) => $hour >= $currentHour)->values();
+        if ($future->isEmpty()) {
+            $future = collect([$hours->first()]);
+        }
+        $remaining = $available;
+
+        return $future->map(function (int $hour, int $index) use (&$remaining, $future): array {
+            $slotsLeft = max(1, $future->count() - $index);
+            $allowance = min($remaining, (int) ceil($remaining / $slotsLeft));
+            $remaining -= $allowance;
+
+            return ['slot' => str_pad((string) $hour, 2, '0', STR_PAD_LEFT).':00', 'allowance' => $allowance, 'is_current' => $index === 0];
+        })->all();
+    }
+
+    /** @return Collection<int, int> */
+    private function hours(): Collection
+    {
+        return collect(config('flights.monitor_hours', [0, 6, 12, 18]))->map(fn ($hour) => (int) $hour)->sort()->values();
     }
 
     public function estimate(FlightSearch $search): int

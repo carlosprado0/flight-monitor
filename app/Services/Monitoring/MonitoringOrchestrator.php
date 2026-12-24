@@ -19,7 +19,7 @@ use Illuminate\Support\Str;
 
 final class MonitoringOrchestrator
 {
-    private array $metrics = ['offers_saved' => 0, 'failed_searches' => 0, 'no_fares' => 0, 'skipped_by_limit' => 0, 'stopped_by_daily_budget' => 0];
+    private array $metrics = ['offers_saved' => 0, 'offers_within_target' => 0, 'offers_above_target' => 0, 'failed_searches' => 0, 'no_fares' => 0, 'skipped_by_limit' => 0, 'deferred_by_window_budget' => 0, 'stopped_by_daily_budget' => 0];
 
     public function __construct(private PriceAlertEvaluator $alerts, private BrazilianCurrencyConverter $currency, private ApiUsageLimiter $limiter, private TelegramNotifier $telegram, private FailureClassifier $failures, private CollectionPlanner $planner, private ItineraryFingerprint $fingerprints) {}
 
@@ -30,8 +30,11 @@ final class MonitoringOrchestrator
 
     public function run(MonitoringRun $run, FlightProviderInterface $provider): int
     {
-        $this->metrics = ['offers_saved' => 0, 'failed_searches' => 0, 'no_fares' => 0, 'skipped_by_limit' => 0, 'stopped_by_daily_budget' => 0];
-        $this->planner->searches()->each(function (FlightSearch $search) use ($run, $provider) {
+        $this->metrics = ['offers_saved' => 0, 'offers_within_target' => 0, 'offers_above_target' => 0, 'failed_searches' => 0, 'no_fares' => 0, 'skipped_by_limit' => 0, 'deferred_by_window_budget' => 0, 'stopped_by_daily_budget' => 0];
+        $allSearches = $this->planner->searches();
+        $searches = $provider instanceof FakeFlightProvider ? $allSearches : $this->planner->searchesForCurrentWindow($this->limiter);
+        $this->metrics['deferred_by_window_budget'] = max(0, $allSearches->count() - $searches->count());
+        $searches->each(function (FlightSearch $search) use ($run, $provider) {
             $searchStartedAt = microtime(true);
             $originIata = null;
             try {
@@ -57,6 +60,9 @@ final class MonitoringOrchestrator
                             $this->alerts->evaluate($search, $itinerary, $result, $observation);
                         }
                         $this->metrics['offers_saved']++;
+                        if (($fx['price_brl'] ?? null) !== null && $search->target_price_brl !== null) {
+                            $this->metrics[$fx['price_brl'] <= $search->target_price_brl ? 'offers_within_target' : 'offers_above_target']++;
+                        }
                         $savedForOrigin++;
                     }
                     Log::info('flight_monitor.origin.completed', ['monitoring_run_id' => $run->id, 'flight_search_id' => $search->id, 'origin_iata' => $originIata, 'provider' => $provider instanceof FakeFlightProvider ? 'fake' : 'ignav', 'offers_saved' => $savedForOrigin, 'duration_ms' => (int) ((microtime(true) - $originStartedAt) * 1000)]);

@@ -1,83 +1,128 @@
 # Melhorias futuras — Flight Monitor
 
-## Princípio do projeto
+## Princípio
 
-Este é um projeto pessoal para atender uma necessidade própria. O custo mensal máximo desejado é **R$ 0**.
+O Flight Monitor é um projeto pessoal. O custo recorrente desejado é **R$ 0**.
 
-Antes de adotar qualquer melhoria, verificar se ela funciona com o plano gratuito atual: Vercel Hobby, Neon Free, GitHub Actions, Telegram Bot API e franquia gratuita da Ignav. Evitar Redis gerenciado, microserviços, IA paga, worker pago ou outro serviço recorrente sem uma necessidade comprovada.
+Cada melhoria deve manter a operação compatível com Neon Free, Vercel Hobby, GitHub Actions, Telegram Bot API e a franquia gratuita da Ignav. Antes de criar infraestrutura, preferir ajustes no Laravel, PostgreSQL e GitHub Actions que já existem.
 
-## Prioridade 1 — Confiabilidade de produção — concluída
+## Base atual
 
-- [x] Criar fluxo de migration com workflow manual, confirmação explícita e conexão direta do Neon.
-- [x] Adicionar `/health` com banco, migrations e data da última coleta bem-sucedida.
-- [x] Diferenciar ausência de tarifas, indisponibilidade, credencial, rate limit, orçamento e erro de rota.
-- [x] Registrar logs estruturados com `monitoring_run_id`, pesquisa, origem, provedor, duração e status.
-- [x] Adicionar verificação de migrations pendentes no CI.
-- [x] Adicionar lock compartilhado para impedir coletas concorrentes.
-- [x] Documentar rollback seguro por redeploy e migrations corretivas.
+O projeto já possui:
 
-## Prioridade 2 — Dados, cota e qualidade das tarifas — concluída
+- coleta real pela Ignav com limite diário, reserva conservadora e priorização de pesquisas;
+- quatro janelas diárias de coleta: 00h, 06h, 12h e 18h em `America/Sao_Paulo`;
+- histórico de preços, preço-alvo, alerta de queda e notificações Telegram com deduplicação;
+- Dashboard, filtros de voos, links públicos revogáveis e links de reserva quando fornecidos pelo provedor;
+- Neon em produção, Vercel para a aplicação, GitHub Actions para coleta, migrations e backup semanal;
+- health check, logs estruturados, CI, retenção de histórico e backup em artefato privado.
 
-- [x] Priorizar a cota Ignav por estratégia escolhida, proximidade ao preço-alvo, data da viagem e menor preço histórico.
-- [x] Exibir no Dashboard a previsão de chamadas por origem e modo de datas antes da coleta.
-- [x] Registrar o consumo informado pelo painel do provedor com `flights:reconcile-provider-usage`; a Ignav não expõe endpoint público de uso da conta.
-- [x] Refinar o fingerprint estável com segmentos de ida/volta, companhia, horários, aeroportos e número do voo.
-- [x] Exibir estimativa/confirmação, moeda original, taxa/fonte/horário da conversão e fonte da tarifa no detalhe.
-- [x] Reter detalhes por período configurável e consolidar dados antigos por dia (menor, maior e média), preservando observações vinculadas a alertas.
-- [x] Permitir estratégia econômica, padrão ou prioridade por pesquisa, sempre sob o teto global.
+## Prioridade 1 — Transparência da coleta e decisão de compra
 
-## Prioridade 3 — Interface e decisão de compra — concluída
+### Objetivo
 
-- [x] Mostrar indicador de decisão: preço atual, menor preço histórico, média recente e distância até o preço-alvo.
-- [x] Melhorar o Dashboard com pesquisas pausadas, cota restante, última coleta bem-sucedida, rotas mais baratas/caras e alertas do dia.
-- [x] Permitir ordenar voos por preço atual, menor histórico, duração, horário e quantidade de escalas.
-- [x] Exibir com mais clareza ida/volta, companhia, duração total, aeroportos de conexão e bagagem quando a Ignav fornecer os dados.
-- [x] Melhorar estados vazios: explicar se ainda não houve coleta, se não há tarifa, se a pesquisa está pausada ou se o limite diário foi atingido.
-- [x] Permitir escolher preferências adicionais por rota: horário, companhia, OTA e tipo de tarifa quando os dados existirem.
-- [x] Tornar o detalhe público mais enxuto e sem nomes internos de pesquisas; permitir opcionalmente definir validade para um link compartilhado.
+Deixar explícito o que a Ignav retornou e o que o preço-alvo ocultou da visão principal.
 
-## Prioridade 4 — Telegram e alertas — concluída
+- [x] No Dashboard, exibir por execução: chamadas reservadas, ofertas salvas, ofertas dentro do alvo, ofertas acima do alvo e pesquisas ignoradas por cota.
+- [x] Mostrar na lista de pesquisas: preço-alvo, menor preço registrado, último preço, última coleta e consumo do dia.
+- [x] No detalhe da oferta, mostrar com clareza o preço-alvo da pesquisa associada e se a oferta está dentro ou acima dele.
+- [x] Adicionar explicações curtas em estados vazios: sem coleta, sem oferta, apenas ofertas acima do alvo ou cota esgotada.
 
-- [x] Permitir preferências de notificação por pesquisa: apenas preço-alvo, apenas queda, resumo diário ou silencioso.
-- [x] Enriquecer alertas com contexto: menor preço desde o início, variação contra média recente e dias até a viagem.
-- [x] Reduzir alertas pouco relevantes: exigir que uma queda também seja competitiva em relação ao histórico antes de notificar.
-- [x] Incluir no alerta o motivo de uma pesquisa estar pausada e uma orientação de reativação.
-- [x] Adicionar comandos simples ao bot: `/status`, `/pesquisas`, `/pausar` e `/retomar`.
-- [x] Registrar falhas de envio do Telegram com retry controlado, sem duplicar mensagens já entregues.
+### Critério de aceite
 
-## Prioridade 5 — Testes e segurança — concluída no repositório
+Uma pessoa consegue entender por que uma oferta não aparece no Dashboard sem abrir logs ou banco de dados.
 
-- [x] Cobrir limite diário, links públicos, priorização e Dashboard no CI PostgreSQL; pausas consecutivas já são cobertas pelo fluxo de monitoramento.
-- [x] Criar teste de contrato com payload Ignav gravado e anonimizado.
-- [x] Validar migrations, Dashboard e login no CI com PostgreSQL; o pool real do Neon permanece uma verificação de publicação documentada.
-- [x] Configurar rate limit para login e ações de pesquisas/links.
-- [x] Documentar revisão e revogação de Tokens Telegram/Ignav.
-- [manual] Ativar 2FA em GitHub, Vercel e Neon.
-- [x] Manter domínio padrão HTTPS gratuito até que um domínio próprio traga benefício comprovado.
+## Prioridade 2 — Uso justo da cota diária
 
-## Prioridade 6 — Escala sem custo recorrente — concluída para o volume atual
+### Objetivo
 
-- [x] Manter `QUEUE_CONNECTION=sync` enquanto GitHub Actions executar a coleta de forma confiável e o volume for pequeno.
-- [x] Usar fila de banco somente com worker permanente; sem worker, Jobs ficam pendentes.
-- [x] Documentar divisão por pesquisa/origem como próximo passo quando houver timeout ou perda de janela.
-- [x] Avaliar worker gratuito/auto-hospedado somente com evidência de gargalo.
-- [x] Não introduzir Redis, microserviços ou mensageria externa antes de métricas demonstrarem necessidade.
+Evitar que a primeira coleta do dia consuma toda a franquia e deixe as janelas posteriores sem consultas.
 
-## Próxima sequência recomendada
+- [x] Exibir no Dashboard a previsão por janela, não apenas o total diário.
+- [x] Reservar automaticamente parte da cota para as próximas janelas e priorizar pesquisas sem chamada no dia.
+- [x] Indicar quando uma pesquisa foi adiada por orçamento, sem classificá-la como erro.
+- [x] Registrar o adiamento por orçamento e a ordem de prioridade no histórico de monitoramento.
 
-1. Automatizar ou tornar obrigatório o passo de migration após deploy.
-2. Adicionar health check de banco e última coleta.
-3. Melhorar o Dashboard para apoiar a decisão de compra.
-4. Implementar priorização da cota Ignav.
-5. Refinar alertas Telegram com contexto histórico.
-6. Só avaliar worker/fila real se a quantidade de pesquisas crescer e houver evidência de gargalo.
+### Critério de aceite
 
-## Critério para aceitar uma melhoria
+Com mais pesquisas do que chamadas disponíveis, nenhuma pesquisa ativa fica permanentemente sem chance de coleta.
 
-Uma melhoria deve entrar apenas se cumprir pelo menos uma destas condições:
+## Prioridade 3 — Operação e alertas de falha
 
-- reduz risco de erro ou perda de coleta;
+### Objetivo
+
+Detectar rapidamente problemas reais sem gerar ruído no Telegram.
+
+- [x] Enviar aviso Telegram somente se o backup semanal falhar; incluir link para a execução do GitHub Actions.
+- [x] Exibir alerta no Dashboard quando a última coleta bem-sucedida estiver atrasada em relação à janela esperada.
+- [x] Criar o comando `flights:diagnose`, que valida banco e configuração sem chamar a Ignav; Telegram só recebe mensagem com `--telegram`.
+- [x] Exibir a data do último backup verificado, quando registrada na variável `FLIGHT_BACKUP_LAST_SUCCESS_AT`.
+
+### Critério de aceite
+
+Falhas de coleta ou backup são percebidas no mesmo dia, sem consumir chamadas extras da Ignav.
+
+## Prioridade 4 — Pequenos ganhos de interface
+
+### Objetivo
+
+Reduzir erros de uso e tornar a administração das rotas mais direta.
+
+### Direção visual aprovada
+
+Aplicar um redesign do sistema inteiro no estilo **cockpit editorial escuro**, inspirado no processo Hallmark, sem alterar regras de negócio, rotas ou integrações existentes.
+
+**Status: implementado em 24/12/2026.** O sistema recebeu paleta semântica compartilhada, navegação editorial escura, hierarquia de preço/rota, estados de foco e redução de movimento. As pendências abaixo continuam sendo ganhos funcionais futuros.
+
+- Público: proprietário único do Flight Monitor.
+- Ação principal: identificar rapidamente uma oportunidade e abrir a oferta correspondente.
+- Assinatura visual: preço, aderência ao preço-alvo e estado da coleta lideram cada tela.
+- Dashboard: oportunidade elegível em destaque, histórico de preço compacto, consumo diário e pesquisas ativas antes de informações administrativas.
+- Linguagem: superfícies escuras calmas, tipografia editorial para títulos, texto de interface sóbrio, azul de aviação moderado e verde reservado para estados positivos.
+- Restrições: contraste e foco acessíveis; sem emojis como ícones, gradientes chamativos, cards em excesso, métricas inventadas ou mudança de comportamento funcional.
+- Método: produzir e aprovar uma prévia visual antes de modificar componentes Vue ou CSS.
+
+- [x] Pedir confirmação antes de arquivar uma pesquisa.
+- [x] Pedir confirmação antes de pausar ou restaurar uma pesquisa.
+- [x] Exibir no cartão da pesquisa a estratégia, a próxima prioridade e a estimativa de chamadas.
+- [x] Melhorar a navegação entre pesquisa, voo e detalhe da oferta.
+- [x] Permitir filtros rápidos: apenas dentro do alvo, acima do alvo e com link de reserva disponível.
+
+### Critério de aceite
+
+As ações recorrentes podem ser feitas sem depender de URLs manuais ou interpretar dados técnicos.
+
+## Prioridade 5 — Manutenção sem custo
+
+### Objetivo
+
+Manter o projeto recuperável e seguro sem adicionar serviços.
+
+- [x] Criar um procedimento documentado para restaurar um artefato de backup em PostgreSQL local.
+- [x] Criar registro para o teste manual mensal de restauração.
+- [x] Documentar revisão mensal de tokens, permissões e variáveis de produção; a execução continua sendo uma rotina manual do proprietário.
+- [x] Documentar atualização de dependências em branch, com testes e build antes do deploy.
+
+### Critério de aceite
+
+É possível restaurar o banco e validar o sistema sem depender de suporte externo ou de serviço pago.
+
+## Não priorizar agora
+
+Estas ideias só devem ser reconsideradas com evidência concreta de necessidade:
+
+- segunda API de voos: adiciona custo, regras de normalização e possíveis resultados duplicados;
+- Redis, worker permanente ou fila gerenciada: o volume atual funciona com `QUEUE_CONNECTION=sync` e GitHub Actions;
+- microserviços: aumentam manutenção sem melhorar a decisão de compra;
+- IA: não aumenta a qualidade da tarifa nem reduz chamadas;
+- domínio próprio e monitoramento pago: o domínio padrão HTTPS e `/health` já cobrem a necessidade atual.
+
+## Regra de priorização
+
+Uma proposta só entra no projeto se cumprir pelo menos uma condição:
+
+- reduz risco de perda de coleta ou de dados;
 - melhora uma decisão real de compra;
-- diminui consumo da Ignav;
+- reduz ou distribui melhor o consumo da Ignav;
 - aumenta segurança sem custo recorrente;
-- continua compatível com a operação gratuita atual.
+- pode ser operada pela própria aplicação e plataformas já utilizadas.

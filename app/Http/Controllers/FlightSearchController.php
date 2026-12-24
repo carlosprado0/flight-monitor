@@ -4,19 +4,31 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\FlightSearchRequest;
 use App\Models\FlightSearch;
+use App\Models\ProviderApiUsage;
+use App\Services\Budget\ApiUsageLimiter;
+use App\Services\Monitoring\CollectionPlanner;
 use Inertia\Inertia;
 
 final class FlightSearchController extends Controller
 {
-    public function index()
+    public function index(CollectionPlanner $planner, ApiUsageLimiter $limiter)
     {
         $archived = request()->boolean('archived');
 
         $searches = request()->user()->searches()->with('origins')
             ->select('flight_searches.*')
             ->selectRaw('(select min((select total_price_brl from flight_price_observations where flight_search_result_id = flight_search_results.id order by fetched_at desc, id desc limit 1)) from flight_search_results where flight_search_results.flight_search_id = flight_searches.id) as best_current_price_brl')
+            ->selectRaw('(select min(total_price_brl) from flight_price_observations inner join flight_search_results on flight_search_results.id = flight_price_observations.flight_search_result_id where flight_search_results.flight_search_id = flight_searches.id) as lowest_price_brl')
+            ->selectRaw('(select max(fetched_at) from flight_price_observations inner join flight_search_results on flight_search_results.id = flight_price_observations.flight_search_result_id where flight_search_results.flight_search_id = flight_searches.id) as last_collected_at')
             ->when($archived, fn ($query) => $query->whereNotNull('archived_at'), fn ($query) => $query->whereNull('archived_at'))
             ->latest()->paginate(15)->withQueryString();
+
+        $plan = collect($planner->preview($limiter)['searches'])->keyBy('id');
+        $usageToday = ProviderApiUsage::query()->whereDate('requested_at', today())->whereHas('search', fn ($query) => $query->where('user_id', request()->user()->id))->selectRaw('flight_search_id, sum(reserved_units) as requests')->groupBy('flight_search_id')->pluck('requests', 'flight_search_id');
+        $searches->getCollection()->each(function (FlightSearch $search) use ($plan, $usageToday): void {
+            $search->setAttribute('plan', $plan->get($search->id));
+            $search->setAttribute('requests_today', (int) ($usageToday[$search->id] ?? 0));
+        });
 
         return Inertia::render('Searches/Index', ['searches' => $searches, 'archived' => $archived]);
     }

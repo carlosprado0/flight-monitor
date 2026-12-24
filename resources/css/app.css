@@ -2,28 +2,81 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --fm-canvas: #07111f;
+  --fm-sidebar: #091524;
+  --fm-surface: #0d1b2d;
+  --fm-surface-raised: #12243a;
+  --fm-surface-soft: #102036;
+  --fm-line: #233952;
+  --fm-line-soft: #1a2d45;
+  --fm-ink: #edf4fc;
+  --fm-muted: #9bb0c8;
+  --fm-subtle: #6e87a3;
+  --fm-accent: #52b8ff;
+  --fm-accent-hover: #88d0ff;
+  --fm-accent-soft: #a9ddff;
+  --fm-accent-ink: #04111d;
+  --fm-positive: #52d3a2;
+  --fm-warning: #f5bf66;
+  --fm-danger: #fb8393;
+  --fm-radius: 18px;
+}
+
 @layer base {
-  body { @apply bg-slate-950 font-sans text-slate-900 antialiased; }
-  input, select { @apply mt-1 w-full rounded-lg border-slate-300 bg-white px-3 py-2 text-sm shadow-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100; }
-  label { @apply block text-sm font-medium text-slate-700; }
+  body { @apply m-0 bg-slate-950 font-sans antialiased; color: var(--fm-ink); }
+  button, input, select, summary { font: inherit; }
+  input, select { @apply mt-1 w-full border px-3 py-2.5 text-sm outline-none; border-color: var(--fm-line); border-radius: 10px; background: var(--fm-surface-soft); color: var(--fm-ink); }
+  input::placeholder { color: var(--fm-subtle); }
+  input:focus, select:focus { border-color: var(--fm-accent); box-shadow: 0 0 0 3px rgb(82 184 255 / 16%); }
+  label { @apply block text-sm font-medium; color: var(--fm-muted); }
+  option { background: var(--fm-surface); color: var(--fm-ink); }
 }
 
 @layer components {
-  .nav-link { @apply text-sm text-slate-300 no-underline hover:text-white; }
-  .page-title { @apply text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl; }
-  .page-subtitle { @apply mt-2 text-sm leading-6 text-slate-500; }
-  .panel { @apply rounded-2xl border border-slate-200 bg-white shadow-sm; }
-  .metric-card { @apply panel p-5; }
-  .eyebrow { @apply text-xs font-semibold uppercase tracking-[0.16em] text-slate-400; }
-  .primary-button { @apply inline-flex items-center justify-center rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-semibold text-slate-950 no-underline transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-50; }
-  .secondary-button { @apply inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 no-underline transition hover:border-slate-300 hover:bg-slate-50; }
+  .fm-shell { background: var(--fm-canvas); color: var(--fm-ink); }
+  .nav-link { @apply text-sm no-underline; color: var(--fm-muted); }
+  .nav-link:hover { color: var(--fm-ink); }
+  .page-title { @apply font-serif text-3xl font-semibold leading-tight sm:text-4xl; color: var(--fm-ink); }
+  .page-subtitle { @apply mt-3 max-w-2xl text-sm leading-6; color: var(--fm-muted); }
+  .panel { border: 1px solid var(--fm-line); border-radius: var(--fm-radius); background: var(--fm-surface); box-shadow: 0 16px 32px rgb(0 0 0 / 12%); }
+  .metric-card { @apply p-5; border: 1px solid var(--fm-line-soft); border-radius: 14px; background: var(--fm-surface-soft); }
+  .eyebrow { @apply text-sm font-medium; color: var(--fm-accent); }
+  .primary-button { @apply inline-flex items-center justify-center px-4 py-2.5 text-sm font-semibold no-underline; border-radius: 10px; background: var(--fm-accent); color: var(--fm-accent-ink); }
+  .primary-button:hover { background: var(--fm-accent-hover); }
+  .secondary-button { @apply inline-flex items-center justify-center border px-4 py-2.5 text-sm font-semibold no-underline; border-color: var(--fm-line); border-radius: 10px; background: transparent; color: var(--fm-ink); }
+  .secondary-button:hover { border-color: var(--fm-accent); background: rgb(82 184 255 / 8%); }
   .status { @apply inline-flex rounded-full px-2.5 py-1 text-xs font-semibold; }
-  .status-success { @apply bg-emerald-50 text-emerald-700; }
-  .status-warning { @apply bg-amber-50 text-amber-700; }
-  .status-danger { @apply bg-rose-50 text-rose-700; }
-  .status-neutral { @apply bg-slate-100 text-slate-600; }
+  .status-success { background: rgb(82 211 162 / 14%); color: var(--fm-positive); }
+  .status-warning { background: rgb(245 191 102 / 14%); color: var(--fm-warning); }
+  .status-danger { background: rgb(251 131 147 / 14%); color: var(--fm-danger); }
+  .status-neutral { background: rgb(155 176 200 / 12%); color: var(--fm-muted); }
+  .data-label { @apply text-sm font-medium; color: var(--fm-muted); }
+  .data-value { @apply mt-1 font-serif text-2xl font-semibold tabular-nums; color: var(--fm-ink); }
+  .quiet-link { @apply text-sm font-semibold no-underline; color: var(--fm-accent); }
+  .quiet-link:hover { color: var(--fm-accent-soft); }
 }
 
-:focus-visible { outline: 3px solid #0284c7; outline-offset: 3px; }
+/* Preserve existing functional screens while applying the shared cockpit palette. */
+.fm-shell .bg-slate-50, .fm-shell .bg-white { background-color: var(--fm-surface); }
+.fm-shell .bg-slate-100, .fm-shell .bg-slate-200 { background-color: var(--fm-surface-raised); }
+.fm-shell .bg-slate-900, .fm-shell .bg-slate-950 { background-color: var(--fm-canvas); }
+.fm-shell .border-slate-100, .fm-shell .border-slate-200, .fm-shell .border-white\/10 { border-color: var(--fm-line-soft); }
+.fm-shell .text-slate-950, .fm-shell .text-slate-900, .fm-shell .text-slate-800 { color: var(--fm-ink); }
+.fm-shell .text-slate-700, .fm-shell .text-slate-600, .fm-shell .text-slate-500, .fm-shell .text-slate-400, .fm-shell .text-slate-300 { color: var(--fm-muted); }
+.fm-shell .text-sky-700, .fm-shell .text-sky-500 { color: var(--fm-accent); }
+.fm-shell .text-emerald-700, .fm-shell .text-emerald-600 { color: var(--fm-positive); }
+.fm-shell .text-amber-700 { color: var(--fm-warning); }
+.fm-shell .text-rose-700, .fm-shell .text-rose-600 { color: var(--fm-danger); }
+.fm-shell .bg-sky-50, .fm-shell .hover\:bg-sky-50:hover { background-color: rgb(82 184 255 / 8%); }
+.fm-shell .bg-emerald-50 { background-color: rgb(82 211 162 / 12%); }
+.fm-shell .bg-amber-50 { background-color: rgb(245 191 102 / 12%); }
+.fm-shell .bg-rose-50 { background-color: rgb(251 131 147 / 12%); }
+.fm-shell .border-emerald-200 { border-color: rgb(82 211 162 / 40%); }
+.fm-shell .border-amber-200 { border-color: rgb(245 191 102 / 40%); }
+.fm-shell .border-rose-200 { border-color: rgb(251 131 147 / 40%); }
+.fm-shell .bg-sky-400 { background-color: var(--fm-accent); }
+
+:focus-visible { outline: 3px solid var(--fm-accent); outline-offset: 3px; }
 @media (max-width: 767px) { input, select { font-size: 16px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }

@@ -15,8 +15,10 @@ use App\Services\Monitoring\CollectionPlanner;
 use App\Services\Notifications\TelegramNotifier;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Inertia\Middleware;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
@@ -30,7 +32,7 @@ final class FlightIntegrationTest extends TestCase
         [$user, $result] = $this->createResult();
 
         $this->actingAs($user)->get("/flights/{$result->id}")->assertOk();
-        $this->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => (new \Inertia\Middleware)->version(request())])->get('/shared/flights/'.$result->ensureShareToken())
+        $this->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => (new Middleware)->version(request())])->get('/shared/flights/'.$result->ensureShareToken())
             ->assertOk()
             ->assertJsonPath('props.result.itinerary.booking_url', 'https://example.test/reserva')
             ->assertJsonMissingPath('props.result.search')
@@ -99,7 +101,7 @@ final class FlightIntegrationTest extends TestCase
         $result->observations()->update(['fetched_at' => now()->subHour()]);
         $this->observe($result, $run, 4500);
 
-        $this->actingAs($user)->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => (new \Inertia\Middleware)->version(request())])->get('/searches')
+        $this->actingAs($user)->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => (new Middleware)->version(request())])->get('/searches')
             ->assertOk()->assertJsonPath('props.searches.data.0.best_current_price_brl', '4500.00');
     }
 
@@ -107,7 +109,7 @@ final class FlightIntegrationTest extends TestCase
     {
         config()->set('flights.digest_time', '06:00');
 
-        $this->assertSame(0, \Illuminate\Support\Facades\Artisan::call('flights:monitor', ['--provider' => 'fake', '--digest' => 'auto', '--force' => true]));
+        $this->assertSame(0, Artisan::call('flights:monitor', ['--provider' => 'fake', '--digest' => 'auto', '--force' => true]));
     }
 
     public function test_telegram_test_is_sent_only_when_requested_by_owner(): void
@@ -130,7 +132,7 @@ final class FlightIntegrationTest extends TestCase
         $result->observations()->update(['fetched_at' => now()->subHour()]);
         $this->observe($result, $run, 5000);
 
-        $this->actingAs($user)->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => (new \Inertia\Middleware)->version(request())])->get('/dashboard')
+        $this->actingAs($user)->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => (new Middleware)->version(request())])->get('/dashboard')
             ->assertOk()->assertJsonCount(0, 'props.offers');
     }
 
@@ -142,7 +144,7 @@ final class FlightIntegrationTest extends TestCase
         $result->observations()->update(['fetched_at' => now()->subDay()]);
         $this->observe($result, $run, 3500);
 
-        $this->actingAs($user)->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => (new \Inertia\Middleware)->version(request())])->get('/dashboard')
+        $this->actingAs($user)->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => (new Middleware)->version(request())])->get('/dashboard')
             ->assertOk()->assertJsonCount(2, 'props.offers.0.recent_prices')
             ->assertJsonPath('props.offers.0.recent_prices.1.total_price_brl', '3500.00');
     }
@@ -162,12 +164,39 @@ final class FlightIntegrationTest extends TestCase
         $aboveTarget = FlightSearchResult::create(['flight_search_id' => $withinTarget->flight_search_id, 'flight_itinerary_id' => $aboveTargetItinerary->id, 'last_seen_at' => now()]);
         $this->observe($aboveTarget, $run, 5500);
 
-        $this->actingAs($user)->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => (new \Inertia\Middleware)->version(request())])->get('/flights')
+        $this->actingAs($user)->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => (new Middleware)->version(request())])->get('/flights')
             ->assertOk()
             ->assertJsonPath('props.results.total', 1);
-        $this->actingAs($user)->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => (new \Inertia\Middleware)->version(request())])->get('/flights?show_above_target=1')
+        $this->actingAs($user)->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => (new Middleware)->version(request())])->get('/flights?show_above_target=1')
             ->assertOk()
             ->assertJsonPath('props.results.total', 2);
+    }
+
+    public function test_flights_support_quick_target_and_booking_filters(): void
+    {
+        [$user, $withinTarget] = $this->createResult();
+        $withinTarget->search->update(['target_price_brl' => 4500]);
+        $run = MonitoringRun::create(['origin' => 'test', 'slot' => 'quick-filter', 'started_at' => now(), 'status' => 'completed', 'provider' => 'ignav']);
+        $this->observe($withinTarget, $run, 4400);
+        $itinerary = FlightItinerary::create([
+            'provider' => 'ignav', 'provider_itinerary_id' => 'above-without-booking', 'fingerprint' => 'above-without-booking',
+            'trip_type' => 'one_way', 'origin_iata' => 'BSB', 'destination_iata' => 'DUB',
+            'departure_at' => '2027-01-11T12:00:00Z', 'stops' => 1, 'last_seen_at' => now(),
+        ]);
+        $aboveTarget = FlightSearchResult::create(['flight_search_id' => $withinTarget->flight_search_id, 'flight_itinerary_id' => $itinerary->id, 'last_seen_at' => now()]);
+        $this->observe($aboveTarget, $run, 5500);
+
+        $headers = ['X-Inertia' => 'true', 'X-Inertia-Version' => (new Middleware)->version(request())];
+        $this->actingAs($user)->withHeaders($headers)->get('/flights?target=above')->assertOk()->assertJsonPath('props.results.total', 1);
+        $this->actingAs($user)->withHeaders($headers)->get('/flights?booking=available')->assertOk()->assertJsonPath('props.results.total', 1);
+    }
+
+    public function test_diagnostic_never_calls_the_flight_provider(): void
+    {
+        Http::fake();
+
+        $this->assertSame(0, Artisan::call('flights:diagnose'));
+        Http::assertNothingSent();
     }
 
     public function test_digest_omits_offers_above_each_search_target(): void

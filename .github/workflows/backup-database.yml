@@ -20,3 +20,22 @@ jobs:
           name: flight-monitor-postgres-${{ github.run_id }}
           path: flight-monitor.dump
           retention-days: 14
+  notify_failure:
+    needs: backup
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - name: Alert owner about the failed backup
+        run: |
+          if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+            run_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            text=$'⚠️ <b>Flight Monitor</b>\nO backup semanal falhou.\n<a href="'"${run_url}"'">Abrir logs no GitHub Actions</a>'
+            curl --fail --silent --show-error \
+              -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+              --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+              --data-urlencode 'parse_mode=HTML' \
+              --data-urlencode "text=${text}"
+          fi

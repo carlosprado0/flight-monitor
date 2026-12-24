@@ -24,14 +24,14 @@ final class DashboardController extends Controller
             ->orWhereColumn('flight_price_observations.total_price_brl', '<=', 'flight_searches.target_price_brl')));
 
         $offers = FlightPriceObservation::with(['result.itinerary', 'result.search:id,name,target_price_brl'])
-                ->whereHas('result.search', fn ($query) => $query->where('user_id', $userId))
-                ->whereRaw('flight_price_observations.id = (select latest.id from flight_price_observations as latest where latest.flight_search_result_id = flight_price_observations.flight_search_result_id order by latest.fetched_at desc, latest.id desc limit 1)')
-                ->where($withinTarget)
-                ->where('is_confirmed', true)
-                ->whereNotNull('total_price_brl')
-                ->orderBy('total_price_brl')
-                ->limit(10)
-                ->get();
+            ->whereHas('result.search', fn ($query) => $query->where('user_id', $userId))
+            ->whereRaw('flight_price_observations.id = (select latest.id from flight_price_observations as latest where latest.flight_search_result_id = flight_price_observations.flight_search_result_id order by latest.fetched_at desc, latest.id desc limit 1)')
+            ->where($withinTarget)
+            ->where('is_confirmed', true)
+            ->whereNotNull('total_price_brl')
+            ->orderBy('total_price_brl')
+            ->limit(10)
+            ->get();
         $recentPrices = FlightPriceObservation::query()
             ->selectRaw('distinct on (flight_search_result_id, date(fetched_at)) flight_search_result_id, date(fetched_at) as day, total_price_brl')
             ->whereIn('flight_search_result_id', $offers->pluck('flight_search_result_id'))
@@ -42,9 +42,14 @@ final class DashboardController extends Controller
             ->get()->groupBy('flight_search_result_id');
         $offers->each(fn ($offer) => $offer->setAttribute('recent_prices', $recentPrices->get($offer->flight_search_result_id, collect())->values()));
 
+        $lastRun = MonitoringRun::where('status', 'completed')->latest('completed_at')->first();
+        $lastRun?->setAttribute('reserved_requests', ProviderApiUsage::where('monitoring_run_id', $lastRun->id)->sum('reserved_units'));
+        $expectedAfter = now()->subHours(max(2, (int) config('flights.monitor_stale_after_hours')));
+
         return Inertia::render('Dashboard', [
             'searches' => FlightSearch::where('user_id', $userId)->where('is_active', true)->count(),
-            'lastRun' => MonitoringRun::where('status', 'completed')->latest('completed_at')->first(),
+            'lastRun' => $lastRun,
+            'monitoringStale' => $lastRun === null || $lastRun->completed_at?->lt($expectedAfter),
             'offers' => $offers,
             'collectionPlan' => $planner->preview($limiter),
             'pausedSearches' => FlightSearch::where('user_id', $userId)->where('is_active', false)->where('consecutive_failures', '>', 0)->whereNull('archived_at')->get(['id', 'name', 'consecutive_failures']),
@@ -79,6 +84,7 @@ final class DashboardController extends Controller
             'usageByDay' => $usageByDay,
             'usageContextReady' => $hasUsageContext,
             'collectionPlan' => $planner->preview($limiter),
+            'staleAfterHours' => max(2, (int) config('flights.monitor_stale_after_hours')),
         ]);
     }
 }
