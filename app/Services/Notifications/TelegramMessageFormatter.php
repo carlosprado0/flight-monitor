@@ -37,7 +37,12 @@ final class TelegramMessageFormatter
 
     public function priceAlert(PriceAlert $alert, FlightItinerary $itinerary): string
     {
-        $title = $alert->alert_type === 'target' ? '🎯 <b>Preço-alvo atingido</b>' : '📉 <b>Queda de preço detectada</b>';
+        $title = match ($alert->alert_type) {
+            'target' => '🎯 <b>Preço-alvo atingido</b>',
+            'historical_low' => '🏆 <b>Novo menor preço histórico</b>',
+            'itinerary_change' => '🔁 <b>Itinerário atualizado</b>',
+            default => '📉 <b>Queda de preço detectada</b>',
+        };
         $text = "✈️ <b>Flight Monitor</b>\n{$title}\n\n<b>".$this->money($alert->current_price_brl)."</b>\n".$this->route($itinerary);
         $comparison = $this->comparison($alert->previous_price_brl, $alert->current_price_brl);
         if ($comparison !== null) {

@@ -28,6 +28,7 @@ final class CollectionPlanner
             ->keyBy('flight_search_id');
 
         return $searches->sortBy(fn (FlightSearch $search) => [
+            (int) ($search->priority_rank ?: 3),
             ['priority' => 0, 'standard' => 1, 'economic' => 2][$search->collection_strategy] ?? 1,
             $this->targetDistance($search, $prices->get($search->id)?->lowest_price_brl),
             $this->travelDate($search),
@@ -61,7 +62,8 @@ final class CollectionPlanner
     /** @return Collection<int, FlightSearch> */
     public function searchesForCurrentWindow(ApiUsageLimiter $limiter): Collection
     {
-        $ordered = $this->searches();
+        $currentHour = (int) now(config('flights.timezone'))->format('G');
+        $ordered = $this->searches()->filter(fn (FlightSearch $search) => empty($search->collection_hours) || in_array($currentHour, $search->collection_hours, true))->values();
         $plan = $this->windowPlan($limiter);
         if ($plan['allowance'] < 1) {
             return collect();
@@ -72,7 +74,7 @@ final class CollectionPlanner
             ->selectRaw('flight_search_id, sum(reserved_units) as requests')
             ->groupBy('flight_search_id')
             ->pluck('requests', 'flight_search_id');
-        $ordered = $ordered->sortBy(fn (FlightSearch $search) => [(int) ($usedToday[$search->id] ?? 0), $search->created_at])->values();
+        $ordered = $ordered->sortBy(fn (FlightSearch $search) => [(int) ($usedToday[$search->id] ?? 0), (int) ($search->priority_rank ?: 3), $search->created_at])->values();
         $reserved = 0;
 
         $selected = $ordered->filter(function (FlightSearch $search) use (&$reserved, $plan): bool {

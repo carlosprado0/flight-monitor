@@ -15,6 +15,7 @@ Route::get('/shared/flights/{token}', [FlightDataController::class, 'shared'])->
 Route::middleware('auth')->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::post('/searches/{flightSearch}/archive', [FlightSearchController::class, 'archive'])->middleware('throttle:30,1')->name('searches.archive');
+    Route::patch('/searches/bulk', [FlightSearchController::class, 'bulk'])->middleware('throttle:10,1')->name('searches.bulk');
     Route::patch('/searches/{flightSearch}/toggle', [FlightSearchController::class, 'toggle'])->middleware('throttle:30,1')->name('searches.toggle');
     Route::patch('/searches/{flightSearch}/restore', [FlightSearchController::class, 'restore'])->middleware('throttle:30,1')->name('searches.restore');
     Route::resource('searches', FlightSearchController::class)->parameters(['searches' => 'flightSearch'])->middleware('throttle:30,1');

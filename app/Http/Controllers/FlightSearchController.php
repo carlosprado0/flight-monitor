@@ -112,6 +112,24 @@ final class FlightSearchController extends Controller
         return redirect()->route('searches.index');
     }
 
+    public function bulk()
+    {
+        $data = request()->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:50'],
+            'ids.*' => ['uuid'],
+            'action' => ['required', 'in:pause,resume,archive'],
+        ]);
+        $searches = request()->user()->searches()->whereIn('id', $data['ids']);
+
+        match ($data['action']) {
+            'pause' => $searches->update(['is_active' => false]),
+            'resume' => $searches->whereNull('archived_at')->update(['is_active' => true]),
+            'archive' => $searches->update(['is_active' => false, 'archived_at' => now()]),
+        };
+
+        return back();
+    }
+
     private function owned(FlightSearch $search): void
     {
         abort_unless(request()->user()->searches()->whereKey($search)->exists(), 403);

@@ -14,7 +14,7 @@ final class PriceAlertEvaluator
 
     public function evaluate(FlightSearch $search, FlightItinerary $itinerary, FlightSearchResult $result, FlightPriceObservation $current): void
     {
-        if ($current->total_price_brl === null) {
+        if ($current->total_price_brl === null || $search->notification_preference === 'silent' || $search->muted_until?->isFuture()) {
             return;
         }
         $previous = $result->observations()->whereKeyNot($current)->latest('fetched_at')->first();
@@ -27,6 +27,20 @@ final class PriceAlertEvaluator
             if ($historicalLow === null || $current->total_price_brl <= $historicalLow) {
                 $types['drop'] = $search->drop_threshold_pct;
             }
+        }
+        $historicalLow = $result->observations()->whereKeyNot($current)->min('total_price_brl');
+        if ($historicalLow !== null && $current->total_price_brl < $historicalLow) {
+            $types['historical_low'] = $historicalLow;
+        }
+        $previousItinerary = FlightSearchResult::query()
+            ->where('flight_search_id', $search->id)
+            ->whereKeyNot($result)
+            ->whereHas('observations', fn ($query) => $query->whereNotNull('total_price_brl'))
+            ->with('itinerary')
+            ->latest('last_seen_at')
+            ->first();
+        if ($previousItinerary?->itinerary && $this->itineraryChanged($previousItinerary->itinerary, $itinerary)) {
+            $types['itinerary_change'] = null;
         }
         foreach ($types as $type => $threshold) {
             if (! in_array($search->notification_preference, ['all', $type], true)) {
@@ -41,5 +55,12 @@ final class PriceAlertEvaluator
                 $this->telegram->sendPriceAlert($alert, $itinerary);
             }
         }
+    }
+
+    private function itineraryChanged(FlightItinerary $previous, FlightItinerary $current): bool
+    {
+        return $previous->stops !== $current->stops
+            || $previous->duration_minutes !== $current->duration_minutes
+            || collect($previous->airline_codes)->sort()->values()->all() !== collect($current->airline_codes)->sort()->values()->all();
     }
 }

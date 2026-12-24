@@ -82,6 +82,22 @@ final class FlightIntegrationTest extends TestCase
         $this->assertDatabaseHas('flight_searches', ['id' => $result->flight_search_id, 'archived_at' => null, 'is_active' => true]);
     }
 
+    public function test_owner_can_pause_multiple_searches_at_once(): void
+    {
+        [$user, $result] = $this->createResult();
+        $other = $user->searches()->create([
+            'name' => 'Outra rota', 'destination_iata' => 'LIS', 'trip_type' => 'one_way',
+            'date_mode' => 'exact_dates', 'departure_date' => '2027-02-10', 'passengers' => 1,
+            'collection_strategy' => 'standard',
+        ]);
+        $other->origins()->create(['origin_iata' => 'BSB']);
+
+        $this->actingAs($user)->patch('/searches/bulk', ['ids' => [$result->flight_search_id, $other->id], 'action' => 'pause'])->assertRedirect();
+
+        $this->assertDatabaseHas('flight_searches', ['id' => $result->flight_search_id, 'is_active' => false]);
+        $this->assertDatabaseHas('flight_searches', ['id' => $other->id, 'is_active' => false]);
+    }
+
     public function test_undoing_archive_restores_the_previous_paused_state(): void
     {
         [$user, $result] = $this->createResult();

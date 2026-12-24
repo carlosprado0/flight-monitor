@@ -163,9 +163,11 @@ final class FlightDataController extends Controller
         $first = (clone $prices)->oldest('fetched_at')->first();
         $latest = $result->observations->first();
         $lowest = (clone $prices)->min('total_price_brl');
+        $highest = (clone $prices)->max('total_price_brl');
         $average = (clone $prices)->where('fetched_at', '>=', now()->subDays(30))->avg('total_price_brl');
         $result->setAttribute('price_stats', [
             'lowest_brl' => $lowest,
+            'highest_brl' => $highest,
             'latest_brl' => $latest?->total_price_brl,
             'variation_from_first_pct' => $first?->total_price_brl > 0 && $latest?->total_price_brl !== null ? round((($latest->total_price_brl - $first->total_price_brl) / $first->total_price_brl) * 100, 1) : null,
         ]);
