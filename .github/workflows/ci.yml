@@ -31,4 +31,5 @@ jobs:
       - run: php artisan key:generate --env=testing
       - run: php artisan migrate --force
       - run: php artisan migrations:check
-      - run: composer lint && composer test && php vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php --group integration && npm run build
+      - run: npm run build
+      - run: composer lint && composer test && php vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php --group integration
